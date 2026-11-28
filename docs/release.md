@@ -28,6 +28,26 @@ Before it changes anything, it checks three things: the tag and release don't ex
 
 `-DryRun` validates the bundle and prints the draft, tag and watch commands without running them. `-Commit` picks the launcher commit (default `HEAD`). The run needs `gh` signed in with write access to the repository. Step 5 stays manual: review the draft, run the apply and restore checks, then publish.
 
+## The latest Lite pack in one command
+
+Lite is the only pack. `tools/release/Publish-LitePack.ps1` releases the current `pack.lock.tsv` in one run. You need Python 3.11+, `gh` signed in, and a checkout of the ProjectPrime folder.
+
+```powershell
+./tools/release/Publish-LitePack.ps1 -PackRepo 'PATH\ClaudeCode\projectprime' -DryRun
+./tools/release/Publish-LitePack.ps1 -PackRepo 'PATH\ClaudeCode\projectprime'            # draft only
+./tools/release/Publish-LitePack.ps1 -PackRepo 'PATH\ClaudeCode\projectprime' -Publish   # draft, then latest
+```
+
+It runs these steps:
+
+1. Builds the Lite zip from the lock with `tools\wz_zips.ps1`, without uploading it.
+2. Looks up every jar on Modrinth by exact SHA-1.
+3. Runs `build_pack.py --manifest --single-pack`, so both manifests list the whole pack and the launcher can install from scratch. Mods whose authors block other launchers on CurseForge come from the same file on Modrinth, and only when the hash and size match exactly.
+4. **Stops if any file would still be a manual download,** listing each one.
+5. Hands the bundle to `New-PackRelease.ps1`. That runs the unchanged validator, creates the draft and pushes the tag, and the release workflow attaches the launcher.
+
+The version defaults to `<date>-lite.<n>`. The launcher commit defaults to the one the current latest release was built from, so a pack release never changes the launcher by accident. It warns when your LITE instance lacks a jar that the lock lists for Lite.
+
 ## Build verification
 
 The Windows job runs the tests, publishes twice from separate fresh snapshots of the same commit, and compares executable SHA-256 values and byte lengths. It publishes a single Windows x64 file with the .NET runtime included. The results establish reproducibility under the pinned SDK and runner environment used for the run.
