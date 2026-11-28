@@ -11,8 +11,9 @@ internal sealed record LauncherSettings(string? InstallPath = null, int? MemoryG
 /// <summary>The standalone Wars &amp; Zombies install: one pack, its own folder, played through the official launcher.</summary>
 internal static class GameInstall
 {
-    // One modpack for everyone. Releases still carry both manifests with the same files; the launcher reads one.
-    internal const PackChoice Pack = PackChoice.Full;
+    // One modpack for everyone: Lite (owner, 28.11.2026; Full is no longer a release target). Releases still carry
+    // both manifest pairs because the release validator requires them; the launcher reads Lite.
+    internal const PackChoice Pack = PackChoice.Lite;
     private const string MarkerName = "instance.json";
 
     internal static string LocalAppData => Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
