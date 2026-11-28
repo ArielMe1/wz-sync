@@ -15,6 +15,19 @@ The tag workflow packages the Windows x64 app and appends its executable and che
 4. Push a new tag pointing at the reviewed launcher commit. Leave the draft unpublished and its assets untouched until the tag run completes. GitHub's upload endpoint accepts a release ID and has no atomic draft-state condition. The job checks the exact draft immediately before each append. The workflow verifies the source commit, validates the already-staged draft and appends only `WzSync.App.exe` and `WzSync.App.exe.sha256`. If either already matches the build, it is preserved. A conflicting file stops the workflow.
 5. Review the two new files and the complete draft asset list against the successful Actions run. Production publication and the first real-profile game check are separate from build verification.
 
+## One command: stage, tag and wait
+
+`tools/release/New-PackRelease.ps1` does steps 2–4 in one run. Point it at the pack builder's `--manifest` output folder, the one that holds the manifests and `sync-assets/<version>/`. It reads the tag from the manifests, and stops if the Full and Lite versions disagree.
+
+Before it changes anything, it checks three things: the tag and release don't exist yet, the launcher commit is on GitHub, and the files pass the unchanged offline validator in a flat copy of the bundle. It then creates the draft with exactly those files and pushes the tag. Last, it waits for the release workflow and prints the draft's asset list. It never publishes.
+
+```powershell
+./tools/release/New-PackRelease.ps1 -BuilderOutput 'PATH_TO_BUILDER_OUTPUT' -DryRun
+./tools/release/New-PackRelease.ps1 -BuilderOutput 'PATH_TO_BUILDER_OUTPUT'
+```
+
+`-DryRun` validates the bundle and prints the draft, tag and watch commands without running them. `-Commit` picks the launcher commit (default `HEAD`). The run needs `gh` signed in with write access to the repository. Step 5 stays manual: review the draft, run the apply and restore checks, then publish.
+
 ## Build verification
 
 The Windows job runs the tests, publishes twice from separate fresh snapshots of the same commit, and compares executable SHA-256 values and byte lengths. It publishes a single Windows x64 file with the .NET runtime included. The results establish reproducibility under the pinned SDK and runner environment used for the run.
