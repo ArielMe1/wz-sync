@@ -33,7 +33,15 @@ The executable is unsigned. Windows SmartScreen may warn that it does not recogn
 
 The app includes its .NET runtime in the executable. On startup .NET may extract bundled native runtime files under `%TEMP%\.net`, or under a location configured through `DOTNET_BUNDLE_EXTRACT_BASE_DIR`. Sync data, backups and logs stay in the selected CurseForge profile. [How .NET single-file extraction works](https://learn.microsoft.com/en-us/dotnet/core/deploying/single-file/#native-libraries)
 
-The app needs no admin rights or installer. It runs no downloaded mods or other payloads and makes no registry or startup changes. It installs no services and has no telemetry or automatic launcher updates.
+The app needs no admin rights or installer. It runs no downloaded mods or other payloads and makes no registry or startup changes. It installs no services and has no telemetry.
+
+## Launcher updates
+
+On startup the app reads `WzSync.App.exe.sha256` from the latest release, through the same pinned release route as the manifests. If that checksum differs from the running executable, **Update launcher** appears in the header. Nothing is downloaded until you select it and confirm.
+
+The update downloads `WzSync.App.exe` from that exact release tag next to the running file as `WzSync.App.exe.new`, and checks its SHA-256 against the release checksum. The running file is renamed to `WzSync.App.exe.old`, the new file takes its name, and the app restarts. The next start removes `.old`. If any step fails, the current launcher stays in place. Profile files are not touched. Put the launcher in a folder your Windows user can write to, such as Downloads or Desktop.
+
+The same limit applies as for manifests: the checksum verifies integrity against the release, not the publisher's identity. Only development builds run through `dotnet run` skip the check.
 
 ## Build and test
 

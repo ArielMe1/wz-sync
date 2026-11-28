@@ -124,6 +124,8 @@
                 Padding="28,16">
             <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="LauncherUpdateButton" Content="Update launcher" Click="LauncherUpdate_Click"
+                            Style="{StaticResource PrimaryButton}" Visibility="Collapsed" Margin="0,0,8,0"/>
                     <Button x:Name="ViewLogButton" Content="View sync log" Click="ViewLog_Click" Margin="0,0,8,0"/>
                     <Button x:Name="RestoreButton" Content="Restore backup" Click="PrepareRestore_Click"/>
                 </StackPanel>

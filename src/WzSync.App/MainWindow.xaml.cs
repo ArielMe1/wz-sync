@@ -34,7 +34,11 @@ public partial class MainWindow : Window
         initialized = true;
         if (profiles.Count == 1) ProfileList.SelectedIndex = 0;
         else ShowSetup();
-        Loaded += (_, _) => StartAutomaticChecks(fixtureProfiles == null);
+        Loaded += (_, _) =>
+        {
+            StartAutomaticChecks(fixtureProfiles == null);
+            if (fixtureProfiles == null) _ = CheckLauncherAsync();
+        };
     }
 
     private static IReadOnlyList<ProfileCandidate> DiscoverProfiles()

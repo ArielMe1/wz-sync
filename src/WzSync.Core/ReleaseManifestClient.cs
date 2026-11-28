@@ -7,7 +7,7 @@ namespace WzSync.Core;
 
 public enum PackChoice { Full, Lite }
 
-public sealed class ReleaseManifestClient : IDisposable
+public sealed partial class ReleaseManifestClient : IDisposable
 {
     public const int MaximumChecksumBytes = 256;
     private const string ReleasePath = "/Flinterino/wz-sync/releases/";
