@@ -1,0 +1,33 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>started</title>
+<style>body { margin: 0; background: #111; } canvas { display: block; image-rendering: pixelated; }</style>
+</head><body>
+<canvas id="c"></canvas>
+<script>window.onerror = (m, s, l) => { document.title = 'JSERR ' + m + ' @' + (s || '').split('/').pop() + ':' + l; };</script>
+<!-- 1. The board size. Apps and web: logical 960 x 540 at 2x (a 1920 x 1080 picture).
+        Minecraft: { W: 640, H: 339, SCALE: 3, pixel: true } (GUI scale 3 in a maximised 1080p window). -->
+<script>window.KIT_CONFIG = { W: 960, H: 540, SCALE: 2, pixel: false, fontSize: 13 };</script>
+<script src="kit.js"></script>
+<!-- 2. Minecraft only: the game's bitmap font (copy ../minecraft/ next to this page first).
+<script src="font.js"></script><script src="widths.js"></script><script src="mc-font.js"></script> -->
+<!-- 3. Real assets as data URIs (scripts/bundle-images.ps1 writes data.js); file:// images would taint the canvas. -->
+<script>window.DATA = {};</script>
+<!-- 4. The boards: one file per round, each adding to BOARDS. Older rounds stay loaded so their pictures can be redone. -->
+<script>const BOARDS = {};</script>
+<script src="boards-round1.js"></script>
+
+<script>
+// Draws the board named in the URL (#id), then puts its PNG in <pre id="png"> and sets the title to 'ready'.
+// scripts/export.ps1 runs this page in headless Edge and saves that PNG. A thrown error (the overflow guard) shows as
+// "ERR ..." in the title, so a board with clipped text is never exported.
+const id = location.hash.slice(1) || Object.keys(BOARDS)[0], board = BOARDS[id];
+if (!board) document.title = 'ERR no board ' + id;
+else Promise.all((board.assets || []).map(a => load(a))).then(() => {
+  if (window.buildFont) buildFont();
+  board.draw();
+  const png = document.createElement('pre'); png.id = 'png'; png.style.display = 'none'; png.textContent = c.toDataURL('image/png');
+  document.body.appendChild(png);
+  document.title = 'ready';
+}).catch(e => document.title = 'ERR ' + e.message + ' ' + ((e.stack || '').split('\n')[1] || ''));
+</script>
+</body></html>
