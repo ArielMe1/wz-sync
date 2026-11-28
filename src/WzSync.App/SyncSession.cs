@@ -8,6 +8,7 @@ internal sealed class RecoveryRequiredException() : InvalidOperationException("A
 // All session state belongs to the WPF dispatcher. Background work receives a captured profile and pack.
 internal sealed class SyncSession(Func<PackChoice, CancellationToken, Task<SyncManifest>> fetch, VerifiedDownloader downloader)
 {
+    internal Func<PackChoice, CancellationToken, Task<SyncManifest>> Fetch => fetch;
     internal ProfilePaths? Profile { get; private set; }
     internal PackChoice Pack { get; private set; } = PackChoice.Lite;
     internal SyncPlan? SyncReview { get; private set; }
@@ -20,7 +21,7 @@ internal sealed class SyncSession(Func<PackChoice, CancellationToken, Task<SyncM
         DiscardReview();
         Profile = null;
         Pack = pack;
-        if (directory != null) Profile = standalone ? StandaloneSetup.Open(directory) : ProfileSelection.Open(directory);
+        if (directory != null) Profile = standalone ? GameInstall.Open(directory) : ProfileSelection.Open(directory);
     }
 
     internal void DiscardReview()

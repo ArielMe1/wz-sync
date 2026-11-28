@@ -9,9 +9,12 @@ namespace WzStandalone;
 public static class OfficialLauncherProfile
 {
     public const string ProfileId = "wars-and-zombies-lite";
-    public const string ProfileName = "Wars & Zombies Lite (WzSync)";
+    public const string ProfileName = "Wars & Zombies (WzSync)";
+    private const string LegacyProfileName = "Wars & Zombies Lite (WzSync)";
 
+    // The recommendation never goes above 10 GB; the player may choose more on the memory slider.
     public const int MaximumHeapGiB = 10;
+    public const int HighestHeapGiB = 256;
     public static int RecommendedHeapGiB => RecommendHeap(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes);
 
     internal static int RecommendHeap(long bytes)
@@ -22,7 +25,7 @@ public static class OfficialLauncherProfile
 
     internal static string WithHeapLimit(string? args, int gib)
     {
-        if (gib is < 2 or > MaximumHeapGiB)
+        if (gib is < 2 or > HighestHeapGiB)
             throw new ArgumentOutOfRangeException(nameof(gib));
 
         // Remove top-level -Xmx tokens while preserving quoted Java argument values.
@@ -59,10 +62,9 @@ public static class OfficialLauncherProfile
         JsonObject profile;
         if (profiles.ContainsKey(ProfileId))
         {
-            profile = profiles[ProfileId] as JsonObject ?? throw new InvalidDataException("Invalid existing Lite profile.");
-            if (profile["name"]?.GetValue<string>() != ProfileName ||
-                profile["gameDir"]?.GetValue<string>() != instance.Root)
-                throw new InvalidDataException("The existing Lite profile points elsewhere. Rename or remove it in the official launcher first.");
+            profile = profiles[ProfileId] as JsonObject ?? throw new InvalidDataException("Invalid existing Wars & Zombies profile.");
+            if (profile["name"]?.GetValue<string>() is not (ProfileName or LegacyProfileName))
+                throw new InvalidDataException("A different profile uses the Wars & Zombies id. Rename or remove it in the official launcher first.");
         }
         else
         {
@@ -76,8 +78,12 @@ public static class OfficialLauncherProfile
         }
         var originalArgs = profile["javaArgs"]?.GetValue<string>();
         var updatedArgs = WithHeapLimit(originalArgs, heapGiB ?? RecommendedHeapGiB);
-        if (profile["lastVersionId"]?.GetValue<string>() == LiteInstance.LoaderVersion && originalArgs == updatedArgs)
+        if (profile["lastVersionId"]?.GetValue<string>() == LiteInstance.LoaderVersion && originalArgs == updatedArgs &&
+            profile["name"]?.GetValue<string>() == ProfileName && profile["gameDir"]?.GetValue<string>() == instance.Root)
             return null;
+        // Our own profile follows the install when the player moves it to another folder.
+        profile["name"] = ProfileName;
+        profile["gameDir"] = instance.Root;
         profile["lastVersionId"] = LiteInstance.LoaderVersion;
         profile["javaArgs"] = updatedArgs;
 

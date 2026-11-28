@@ -6,130 +6,115 @@ using WzSync.Core;
 
 namespace WzSync.App;
 
+// Standalone only (owner, 28.11.2026): the launcher installs the pack in its own folder and plays it through the
+// official Minecraft Launcher, which keeps the Microsoft sign-in. No CurseForge.
 public partial class MainWindow
 {
-    private bool IsStandalone => ProfileList.SelectedItem is ProfileCandidate { IsStandalone: true };
-    private string PlayLabel => IsStandalone ? "Open Minecraft Launcher" : "Play in CurseForge";
-    private string LaunchNote => IsStandalone ? "The official Minecraft Launcher handles sign-in and Play."
-        : "Open CurseForge and press Play on the selected profile.";
-
-    private void StandaloneSetup_Click(object sender, RoutedEventArgs args)
+    private void ChangeFolder_Click(object sender, RoutedEventArgs args)
     {
         if (operation != null) return;
-        if (StandaloneSetup.Profile is { } existing)
+        var dialog = new OpenFolderDialog
         {
-            SelectStandalone(existing);
+            Title = "Choose an empty folder for Wars & Zombies, or an existing install",
+            InitialDirectory = Directory.Exists(installRoot) ? installRoot : GameInstall.LocalAppData
+        };
+        if (dialog.ShowDialog(this) != true) return;
+        var chosen = dialog.FolderName;
+        if (!GameInstall.IsInstalled(chosen) && Directory.EnumerateFileSystemEntries(chosen).Any())
+        {
+            Inform("Choose an empty folder, or a folder that already has a Wars & Zombies install.");
             return;
         }
-
-        var dialog = new OpenFolderDialog { Title = "Choose the existing Wars & Zombies Lite folder",
-            InitialDirectory = (ProfileList.SelectedItem as ProfileCandidate)?.Path ?? "" };
-        if (dialog.ShowDialog(this) != true) return;
-        var source = dialog.FolderName;
-        try
-        {
-            ProfileSelection.Open(source);
-            var defaults = new PackDefaults().Manifest(PackChoice.Lite);
-            var defaultsPaths = defaults.Files.Select(file => file.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var files = LiteImport.ReadPinnedFiles().Where(file => !defaultsPaths.Contains(file.Path)).ToArray();
-            SwitchPane(ReviewPane);
-            ReviewHeading.Text = "Review the Lite import";
-            ReviewSubtitle.Text = "Copy verified Lite files and add pack settings for the first launch.";
-            ReviewSummary.Text = $"{files.Length + defaults.Files.Length} files from {Path.GetFileName(source)} to {StandaloneSetup.Instance}";
-            ReviewGrid.ItemsSource = files.Select(file => new ReviewRow("ADD", file.Path, "-", $"{file.Size:N0} B",
-                "-", file.Sha256, "Local Lite profile", "", null, null)).Concat(defaults.Files.Select(file =>
-                new ReviewRow("ADD", file.Path, "-", $"{file.Size:N0} B", "-", file.Sha256,
-                    "Bundled pack defaults", "", null, null))).ToArray();
-            ShowHashes.IsChecked = false;
-            SetManualNotice(null);
-            SetActions("Create Lite installation", () => ImportStandaloneAsync(source), "Back", ShowSetup,
-                "The source profile is read-only during this import.");
-        }
-        catch (Exception ex) when (IsExpected(ex))
-        {
-            ShowError(ex, "Could not prepare the Lite import.");
-        }
+        installRoot = chosen;
+        settings = settings with { InstallPath = chosen };
+        SaveSettings();
+        SelectInstall();
+        packChanges = -1;
+        lastPlan = null;
+        ShowHome();
+        _ = CheckEverythingAsync(automatic: false);
     }
 
-    private Task ImportStandaloneAsync(string source) => RunOperationAsync("Creating your Lite installation",
-        "Copying and checking pinned files in a separate folder.", false, async _ =>
+    /// <summary>Install: check the release can install from scratch, create the folder, install NeoForge, then review every file.</summary>
+    private async Task InstallAsync()
+    {
+        if (!HasLauncher)
         {
-            await Task.Run(() => LiteInstance.Import(StandaloneSetup.AppData, source, stage =>
-            {
-                var defaults = new PackDefaults();
-                var profile = new ProfilePaths(stage);
-                var plan = SyncPlanner.Create(profile, defaults.Manifest(PackChoice.Lite));
-                defaults.ApplyAsync(profile, plan, CancellationToken.None, null).GetAwaiter().GetResult();
-            }));
-            SelectStandalone(StandaloneSetup.Profile ?? throw new InvalidDataException("The Lite installation is missing."));
+            ShowStatus("The Minecraft Launcher is needed.", "Install the official Minecraft Launcher, open it once and sign in, then try again.",
+                null, null, null, "Back", ShowHome, isError: true);
+            return;
+        }
+        // 1. The release must carry the whole pack, or nothing is created.
+        var ready = false;
+        await RunOperationAsync(Step.Install, "Installing Wars & Zombies", "Reading the latest release.", true, async token =>
+        {
+            var manifest = await fetch(GameInstall.Pack, token);
+            lastManifest = manifest;
+            if (!GameInstall.CanInstallFrom(manifest))
+                throw new InvalidDataException($"Release {manifest.Version} can update an install, but it doesn’t carry the whole pack yet. " +
+                    "The server team needs to publish a full-pack release before the launcher can install from scratch.");
+            ready = true;
         });
-
-    private void SelectStandalone(ProfileCandidate candidate)
-    {
-        var match = profiles.FirstOrDefault(profile => profile.IsStandalone);
-        if (match == null)
+        if (!ready) return;
+        // 2. Java 21 for the NeoForge installer, only when NeoForge is missing.
+        string? java = null;
+        if (!HasLoader && (java = FindOrPickJava()) == null) return;
+        // 3. Folder, NeoForge, then the review of every file to download.
+        await RunOperationAsync(Step.Install, "Installing Wars & Zombies", "Creating the install folder.", true, async token =>
         {
-            profiles.Add(candidate);
-            match = candidate;
-        }
-        ProfileList.SelectedItem = match;
-        // Imports finish inside the progress operation, where selection events are deferred.
-        session.Select(match.Path, WzSync.Core.PackChoice.Lite, standalone: true);
-        LitePack.IsChecked = true;
-        FullPack.IsEnabled = false;
-        ShowSetup();
-        StartProfileCheck();
+            await Task.Run(() => GameInstall.Prepare(installRoot), token);
+            settings = settings with { InstallPath = installRoot };
+            SaveSettings();
+            if (java != null) await InstallLoaderAsync(java, token);
+            SelectInstall();
+            var plan = await session.CheckAsync(token);
+            RecordPlan(plan);
+            ShowSyncReview(plan);
+        });
     }
 
-    private Task OpenStandaloneAsync()
+    private string? FindOrPickJava()
     {
-        if (!StandaloneSetup.HasLoader)
-        {
-            ShowStatus("NeoForge setup required.", "Install NeoForge 21.1.265 in the official Minecraft Launcher before playing.",
-                "The Lite files are ready. The installer opens separately so you can review its destination.",
-                "Install NeoForge", InstallStandaloneLoaderAsync, "Back", ShowSetup);
-            return Task.CompletedTask;
-        }
+        var java = GameInstall.FindLauncherJava();
+        if (java != null) return java;
+        Inform("Open the official Minecraft Launcher and start Minecraft 1.21.1 once, so it downloads Java 21. Or choose Java 21 yourself on the next screen.");
+        var dialog = new OpenFileDialog { Title = "Choose Java 21 (java.exe or javaw.exe)", Filter = "Java executable|java.exe;javaw.exe" };
+        return dialog.ShowDialog(this) == true ? dialog.FileName : null;
+    }
 
-        return RunOperationAsync("Opening Minecraft Launcher", "Preparing the standalone Lite installation.", false, _ =>
+    private async Task InstallLoaderAsync(string java, CancellationToken token)
+    {
+        ProgressHeading.Text = "Installing NeoForge 21.1.265";
+        ProgressSubtitle.Text = "The official NeoForge installer opens. Choose Install client, keep the default Minecraft folder and press OK.";
+        StandaloneSetup.RequireLauncherClosed();
+        // The verified installer is cached next to the launcher settings, not in the game folder.
+        var cache = Directory.CreateDirectory(Path.Combine(GameInstall.LocalAppData, "WarsAndZombiesSync")).FullName;
+        using var process = await OfficialNeoForgeInstaller.StartAsync(java, cache, token);
+        await process.WaitForExitAsync(token);
+        if (!HasLoader)
+            throw new InvalidDataException("NeoForge 21.1.265 was not found in the Minecraft folder. Run Install again and choose Install client.");
+    }
+
+    /// <summary>Play: write the profile (with the chosen memory) and open the official Minecraft Launcher.</summary>
+    private async Task OpenGameAsync()
+    {
+        if (fixture != null)
         {
+            fixture.GameOpened?.Invoke(Memory);
+            ShowStatus("Minecraft Launcher opened.", $"Select “{OfficialLauncherProfile.ProfileName}” and press Play.",
+                $"Memory for Minecraft: {Memory} GB.", null, null, "Back", ShowHome);
+            return;
+        }
+        string? java = null;
+        if (!HasLoader && (java = FindOrPickJava()) == null) return;
+        await RunOperationAsync(Step.Play, "Opening the Minecraft Launcher", "Preparing the Wars & Zombies profile.", false, async token =>
+        {
+            if (java != null) await InstallLoaderAsync(java, token);
             StandaloneSetup.RequireLauncherClosed();
-            OfficialLauncherProfile.Register(StandaloneSetup.OfficialRoot, StandaloneSetup.Instance);
+            OfficialLauncherProfile.Register(StandaloneSetup.OfficialRoot, installRoot, Memory);
             StandaloneSetup.OpenOfficialLauncher();
-            ShowStatus("Minecraft Launcher opened.", $"Select {OfficialLauncherProfile.ProfileName} and press Play.",
-                $"Java memory limit: {OfficialLauncherProfile.RecommendedHeapGiB} GB on this PC.",
-                null, null, "Back", ShowSetup);
-            return Task.CompletedTask;
+            ShowStatus("Minecraft Launcher opened.", $"Select “{OfficialLauncherProfile.ProfileName}” and press Play.",
+                $"Memory for Minecraft: {Memory} GB.", null, null, "Back", ShowHome);
         });
-    }
-
-    private Task InstallStandaloneLoaderAsync()
-    {
-        var user = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        var java = Path.Combine(user, "curseforge", "minecraft", "Install", "runtime", "java-runtime-delta",
-            "windows-x64", "java-runtime-delta", "bin", "javaw.exe");
-        if (!File.Exists(java))
-        {
-            var dialog = new OpenFileDialog { Title = "Choose Java 21", Filter = "Java executable|java.exe;javaw.exe" };
-            if (dialog.ShowDialog(this) != true) return Task.CompletedTask;
-            java = dialog.FileName;
-        }
-
-        return RunOperationAsync("Installing NeoForge", "Choose Install client and keep the default Minecraft directory.", false,
-            async token =>
-            {
-                StandaloneSetup.RequireLauncherClosed();
-                var root = StandaloneSetup.OfficialRoot;
-                if (!File.Exists(Path.Combine(root, "launcher_profiles.json")) &&
-                    !File.Exists(Path.Combine(root, "launcher_profiles_microsoft_store.json")))
-                    throw new InvalidDataException("Open the official Minecraft Launcher once and sign in before installing NeoForge.");
-                using var process = await OfficialNeoForgeInstaller.StartAsync(java,
-                    Path.GetDirectoryName(StandaloneSetup.Instance)!, token);
-                await process.WaitForExitAsync(token);
-                if (!StandaloneSetup.HasLoader)
-                    throw new InvalidDataException("NeoForge 21.1.265 was not found in the official Minecraft directory.");
-                ShowStatus("NeoForge is ready.", "Open Minecraft Launcher to play the standalone Lite installation.", null,
-                    "Check for updates", CheckAsync, "Back", ShowSetup);
-            });
     }
 }

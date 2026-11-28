@@ -7,44 +7,52 @@ namespace WzSync.App;
 
 public partial class MainWindow
 {
+    private enum LauncherCheck { Checking, UpToDate, UpdateReady, Failed, Development }
+
     private LauncherRelease? launcherUpdate;
+    private LauncherCheck launcherState = LauncherCheck.Checking;
 
     // Only the published single-file launcher replaces itself. Development builds and test hosts skip the check.
     private static string? RunningLauncher =>
         string.IsNullOrEmpty(typeof(MainWindow).Assembly.Location) && Environment.ProcessPath is { } path &&
-        Path.GetFileName(path).Equals(ReleaseManifestClient.LauncherName, StringComparison.OrdinalIgnoreCase) ? path : null;
+        System.IO.Path.GetFileName(path).Equals(ReleaseManifestClient.LauncherName, StringComparison.OrdinalIgnoreCase) ? path : null;
 
-    private async Task CheckLauncherAsync()
+    private async Task CheckLauncherStateAsync()
     {
-        if (RunningLauncher is not { } launcher) return;
+        if (fixture != null || RunningLauncher is not { } launcher)
+        {
+            launcherUpdate = null;
+            launcherState = LauncherCheck.Development;
+            return;
+        }
         try
         {
             var current = await Task.Run(() => ReleaseManifestClient.HashFile(launcher));
             launcherUpdate = await releases.CheckLauncherAsync(current);
+            launcherState = launcherUpdate == null ? LauncherCheck.UpToDate : LauncherCheck.UpdateReady;
         }
         catch (Exception ex) when (IsExpected(ex))
         {
             launcherUpdate = null;
+            launcherState = LauncherCheck.Failed;
         }
         finally
         {
             // By now the previous launcher process has exited, so its renamed file can be removed.
             LauncherInstaller.CleanUp(launcher);
         }
-        LauncherUpdateButton.Visibility = launcherUpdate == null ? Visibility.Collapsed : Visibility.Visible;
-        LauncherUpdateButton.ToolTip = launcherUpdate == null ? null : $"A new launcher is in release {launcherUpdate.Tag}.";
     }
 
     private async void LauncherUpdate_Click(object sender, RoutedEventArgs args)
     {
         if (launcherUpdate is not { } release || RunningLauncher is not { } launcher || operation != null) return;
         var answer = MessageBox.Show(this,
-            $"Download the launcher from release {release.Tag}, check its SHA-256, and restart?\n\nYour profile files are not changed.",
+            $"Download the launcher from release {release.Tag}, check its SHA-256, and restart?\n\nYour game files are not changed.",
             "Update launcher", MessageBoxButton.YesNo, MessageBoxImage.Question);
         if (answer != MessageBoxResult.Yes) return;
 
         var installed = false;
-        await RunOperationAsync("Updating the launcher", "Downloading the new launcher and checking its SHA-256.", true,
+        await RunOperationAsync(Step.Check, "Updating the launcher", "Downloading the new launcher and checking its SHA-256.", true,
             async token =>
             {
                 var staged = LauncherInstaller.StagedPath(launcher);
@@ -56,7 +64,6 @@ public partial class MainWindow
             });
         if (!installed) return;
 
-        LauncherUpdateButton.Visibility = Visibility.Collapsed;
         try
         {
             Process.Start(new ProcessStartInfo(launcher) { UseShellExecute = false });
@@ -65,7 +72,7 @@ public partial class MainWindow
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
             ShowStatus("Launcher updated.", "Close this window and open Wars & Zombies Sync again.", null,
-                null, null, "Back", ShowSetup);
+                null, null, "Back", ShowHome);
         }
     }
 }

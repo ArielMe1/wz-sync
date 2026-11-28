@@ -1,132 +1,134 @@
-using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Shapes;
 using Microsoft.Win32;
 using WzSync.Core;
 
 namespace WzSync.App;
 
+/// <summary>Test seam: a temporary install folder, a fixed amount of RAM, and no settings written to this PC.</summary>
+/// Tests never touch the real Minecraft Launcher: GameOpened records what Play would have done.
+internal sealed record WindowFixture(string InstallRoot, int TotalRamGiB = 31, bool OfficialLauncher = true,
+    bool LoaderReady = true, Action<int>? GameOpened = null);
+
+/// <summary>Guided steps (approved in review round 3): Install, Check, Review, Update, Play.</summary>
 public partial class MainWindow : Window
 {
+    private enum Step { Install, Check, Review, Update, Play }
+
     private readonly ReleaseManifestClient releases = new();
     private readonly VerifiedDownloader downloader = new();
     private readonly SyncSession session;
-    private readonly ObservableCollection<ProfileCandidate> profiles;
+    private readonly Func<PackChoice, CancellationToken, Task<SyncManifest>> fetch;
+    private readonly WindowFixture? fixture;
+    private readonly int totalRam;
+    private LauncherSettings settings;
+    private string installRoot;
     private Func<Task>? primaryAction;
     private Action? secondaryAction;
     private CancellationTokenSource? operation;
     private string? activeFile;
-    private bool initialized;
+    private Step step;
 
     public MainWindow() : this(null, null) { }
 
-    internal MainWindow(SyncSession? fixtureSession, IReadOnlyList<ProfileCandidate>? fixtureProfiles)
+    internal MainWindow(SyncSession? fixtureSession, WindowFixture? fixture)
     {
-        session = fixtureSession ?? new SyncSession(releases.FetchAsync, downloader);
-        profiles = new ObservableCollection<ProfileCandidate>(fixtureProfiles ?? DiscoverProfiles());
-        if (fixtureProfiles == null && StandaloneSetup.Profile is { } standalone) profiles.Add(standalone);
+        this.fixture = fixture;
+        fetch = releases.FetchAsync;
+        session = fixtureSession ?? new SyncSession(fetch, downloader);
+        if (fixtureSession != null) fetch = session.Fetch;
+        settings = fixture == null ? GameInstall.ReadSettings() : new LauncherSettings(fixture.InstallRoot);
+        installRoot = fixture?.InstallRoot ?? GameInstall.ResolvePath(settings);
+        totalRam = fixture?.TotalRamGiB ?? MemoryPlan.ThisPcGiB;
         InitializeComponent();
-        ProfileList.ItemsSource = profiles;
-        initialized = true;
-        if (profiles.Count == 1) ProfileList.SelectedIndex = 0;
-        else ShowSetup();
-        Loaded += (_, _) =>
+
+        InstallSteps.ItemsSource = new[]
         {
-            StartAutomaticChecks(fixtureProfiles == null);
-            if (fixtureProfiles == null) _ = CheckLauncherAsync();
+            new { Number = "1", Text = "Install NeoForge 21.1.265" }, new { Number = "2", Text = "Download the mods and settings" },
+            new { Number = "3", Text = "Check every file by SHA-256" }, new { Number = "4", Text = "Add the Minecraft Launcher profile" }
         };
+        var memory = MemoryPlan.Clamp(settings.MemoryGiB ?? MemoryPlan.Recommended(totalRam), totalRam);
+        foreach (var card in new[] { InstallMemory, PlayMemory })
+        {
+            card.Configure(totalRam, memory);
+            card.Changed += MemoryChanged;
+        }
+        InstallProfileText.Text = $"Profile “{WzStandalone.OfficialLauncherProfile.ProfileName}” in the Minecraft Launcher";
+        SelectInstall();
+        ShowHome();
+        Loaded += (_, _) => StartChecks();
     }
 
-    private static IReadOnlyList<ProfileCandidate> DiscoverProfiles()
+    private bool Installed => session.Profile != null;
+    private int Memory => PlayMemory.Value;
+    private bool HasLauncher => fixture?.OfficialLauncher ?? GameInstall.HasOfficialLauncher;
+    private bool HasLoader => fixture?.LoaderReady ?? StandaloneSetup.HasLoader;
+
+    private void SelectInstall()
     {
-        var user = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        return string.IsNullOrEmpty(user) ? [] :
-            ProfileSelection.Discover(Path.Combine(user, "curseforge", "minecraft", "Instances"));
+        session.Select(GameInstall.IsInstalled(installRoot) ? installRoot : null, GameInstall.Pack, standalone: true);
+        FolderText.Text = installRoot;
+        InstallFolderText.Text = installRoot;
     }
 
-    private void ProfileList_SelectionChanged(object sender, SelectionChangedEventArgs args) => SelectProfile();
-    private void Pack_Changed(object sender, RoutedEventArgs args) => SelectProfile();
-
-    private void SelectProfile()
+    private void SaveSettings()
     {
-        if (!initialized || operation != null) return;
-        var profile = ProfileList.SelectedItem as ProfileCandidate;
-        try
-        {
-            var standalone = profile?.IsStandalone == true;
-            FullPack.IsEnabled = !standalone;
-            if (standalone) LitePack.IsChecked = true;
-            session.Select(profile?.Path, FullPack.IsChecked == true ? PackChoice.Full : PackChoice.Lite, standalone);
-            ShowSetup();
-            StartProfileCheck();
-        }
-        catch (Exception ex) when (IsExpected(ex))
-        {
-            CancelProfileCheck();
-            UpdateNotice.Text = "Could not check the selected profile.";
-            ShowError(ex, "Couldn’t select that profile.");
-        }
+        if (fixture == null) GameInstall.SaveSettings(settings);
     }
 
-    private void Browse_Click(object sender, RoutedEventArgs args)
+    private void MemoryChanged(int value)
     {
-        var dialog = new OpenFolderDialog
-        {
-            Title = "Choose your CurseForge profile folder",
-            InitialDirectory = session.Profile?.Root ?? ""
-        };
-        if (dialog.ShowDialog(this) != true) return;
-        try
-        {
-            var profile = ProfileSelection.Open(dialog.FolderName);
-            var candidate = profiles.FirstOrDefault(item =>
-                string.Equals(item.Path, profile.Root, StringComparison.OrdinalIgnoreCase));
-            if (candidate == null)
-            {
-                candidate = new ProfileCandidate(Path.GetFileName(profile.Root), profile.Root);
-                profiles.Add(candidate);
-            }
-            ProfileList.SelectedItem = candidate;
-            SelectProfile();
-        }
-        catch (Exception ex) when (IsExpected(ex))
-        {
-            session.DiscardReview();
-            ShowError(ex, "Couldn’t select that profile.");
-        }
+        settings = settings with { MemoryGiB = value };
+        InstallMemory.SetValue(value);
+        PlayMemory.SetValue(value);
+        SaveSettings();
     }
 
-    private void ShowSetup()
+    // ---------------------------------------------------------------- the step screens
+    private void ShowHome()
     {
+        if (operation != null) return;
         session.DiscardReview();
-        activeFile = null;
-        ReviewGrid.ItemsSource = null;
-        SwitchPane(SetupPane);
-        ProfileList.Visibility = profiles.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
-        ProfileHint.Text = session.Profile?.Root ?? (profiles.Count == 0
-            ? "No profile found in the default location. Browse to your existing profile."
-            : "Select the profile you want to sync.");
-        var setupNeeded = IsStandalone && !StandaloneSetup.HasLoader;
-        SetActions("Check for updates", session.Profile != null ? CheckAsync : null,
-            setupNeeded ? "Install NeoForge" : null,
-            setupNeeded ? () => _ = InstallStandaloneLoaderAsync() : null,
-            setupNeeded ? "Standalone Lite is ready to sync. Install NeoForge before playing."
-                : "Only managed files in the selected profile can change.");
-        UpdateAvailability();
+        if (!Installed) ShowInstall();
+        else if (NeedsAttention) ShowCheck();
+        else ShowPlay(null);
+    }
+
+    private void ShowInstall()
+    {
+        SetStep(Step.Install, InstallPane);
+        var full = lastManifest != null && GameInstall.CanInstallFrom(lastManifest);
+        InstallStack.Text = $"Minecraft {WzStandalone.LiteInstance.MinecraftVersion}  ·  NeoForge 21.1.265" + (full
+            ? $"  ·  {lastManifest!.Files.Count(file => file.Path.StartsWith("mods/", StringComparison.Ordinal))} mods  ·  {FormatSize(lastManifest.Files.Sum(file => file.Size))}"
+            : "");
+        NeedJavaEdition.Text = "•  Minecraft: Java Edition on your Microsoft account";
+        NeedLauncher.Text = HasLauncher
+            ? "✓  The official Minecraft Launcher (found)"
+            : "✗  The official Minecraft Launcher: install it, open it once and sign in";
+        NeedLauncher.Foreground = (Brush)FindResource(HasLauncher ? "Good" : "Bad");
+        SetActions("Install", InstallAsync, null, null, "");
+    }
+
+    private void ShowPlay(string? summary)
+    {
+        SetStep(Step.Play, PlayPane);
+        PlayVersion.Text = lastPlan == null ? "Matches the latest release." : $"On {lastPlan.Manifest.Version}, the latest release.";
+        PlaySummary.Text = summary ?? "";
+        SetActions(null, null, null, null, "");
     }
 
     private Task CheckAsync()
     {
-        CancelProfileCheck();
-        return RunOperationAsync("Checking for updates",
-            "Reading the latest release and checking the selected profile.", true, async token =>
+        return RunOperationAsync(Step.Check, "Checking for updates",
+            "Reading the latest release and checking your install.", true, async token =>
             {
                 var plan = await session.CheckAsync(token);
-                ReportAvailability(plan);
+                RecordPlan(plan);
                 ShowSyncReview(plan);
             });
     }
@@ -136,39 +138,38 @@ public partial class MainWindow : Window
         var changed = plan.Entries.Count(row => row.Action != PlanAction.Keep);
         var manual = plan.Entries.Count(row => (row.Action is PlanAction.Add or PlanAction.Update) &&
             row.Desired?.Availability == "manual");
-        SwitchPane(ReviewPane);
-        ReviewHeading.Text = changed == 0 ? "You’re up to date." : "Review the change list";
-        ReviewSubtitle.Text = changed == 0
-            ? "Your managed files matched the release when checked."
-            : "Review every file before approving the update.";
-        ReviewSummary.Text = $"{ProfileName}  ·  {session.Pack}  ·  Installed version unknown  →  {plan.Manifest.Version}  ·  {ChangeCount(changed)}";
-        ReviewGrid.ItemsSource = plan.Entries.Select(ReviewRow.FromPlan).ToArray();
+        if (changed == 0)
+        {
+            ShowPlay(null);
+            return;
+        }
+        SetStep(Step.Review, ReviewPane);
+        ReviewHeading.Text = $"Review {ChangeCount(changed)}";
+        ReviewSubtitle.Text = "Nothing changes until you approve. Old files go to a local backup you can restore.";
+        ReviewSummary.Text = $"Wars & Zombies  ·  release {plan.Manifest.Version}  ·  {FormatSize(DownloadBytes(plan))} to download";
+        ReviewGrid.ItemsSource = plan.Entries.Where(row => row.Action != PlanAction.Keep).Select(ReviewRow.FromPlan).ToArray();
         ShowHashes.IsChecked = false;
         SetManualNotice(manual > 0
-            ? (manual == 1 ? "One required file needs a manual update. Update it in CurseForge, then check again."
-                : $"{manual} required files need a manual update. Update them in CurseForge, then check again.")
+            ? $"{manual} required {(manual == 1 ? "file needs" : "files need")} a manual download from the mod page. Download, place it in the mods folder, then check again."
             : null);
         if (manual > 0)
-            SetActions("Check again", CheckAsync, "Cancel", ShowSetup, "Sync waits until all required files match.");
-        else if (changed == 0)
-            SetActions(PlayLabel, () => VerifyAndPlayAsync(plan), "Back", ShowSetup, LaunchNote);
+            SetActions("Check again", CheckAsync, "Back", ShowHome, "The update waits until every required file matches.");
         else
-            SetActions("Apply & Play", () => ApplyAsync(plan, changed), "Cancel", ShowSetup,
-                "Keep Minecraft closed while the update runs.");
+            SetActions("Approve & update", () => ApplyAsync(plan, changed), "Back", ShowHome, "");
     }
 
-    private Task ApplyAsync(SyncPlan plan, int changed) => RunOperationAsync("Downloading and checking files",
-        "Every payload is verified before the app updates the profile.", true, async token =>
+    private Task ApplyAsync(SyncPlan plan, int changed) => RunOperationAsync(Step.Update, "Updating",
+        "Keep Minecraft closed. You can cancel until the files start to change.", true, async token =>
         {
             var progress = new Progress<SyncProgress>(report =>
             {
                 if (operation?.Token == token) ShowSyncProgress(report);
             });
             await session.ApplyAsync(plan, token, progress);
-            UpdateNotice.Text = "Up to date. The reviewed update was applied.";
-            ShowStatus("Sync complete.", LaunchNote,
-                $"{ProfileName}  ·  {session.Pack}  ·  {plan.Manifest.Version}\n{ChangeCount(changed)} applied. A local backup is available.",
-                PlayLabel, () => VerifyAndPlayAsync(plan), "Back", ShowSetup);
+            lastPlan = plan;
+            packChanges = 0;
+            UpdateStrip();
+            ShowPlay($"{ChangeCount(changed)} applied  ·  the old files are in a local backup");
         });
 
     private void ShowSyncProgress(SyncProgress report)
@@ -177,92 +178,94 @@ public partial class MainWindow : Window
         activeFile = report.Path;
         ProgressHeading.Text = applying ? "Backing up and applying" : "Downloading and checking files";
         ProgressSubtitle.Text = applying
-            ? "Keep this window open until the approved changes finish."
-            : "The current managed files stay in place until every download is verified.";
+            ? "Keep this window open until the approved changes finish. Cancel is off while files are changing."
+            : "Your current files stay in place until every download has passed its SHA-256 and size check.";
         ProgressMeter.IsIndeterminate = false;
         ProgressMeter.Maximum = Math.Max(1, report.Total);
         ProgressMeter.Value = report.Completed;
-        var file = report.Path == null ? "" : "\n" + report.Path;
+        var file = report.Path == null ? "" : "  ·  " + report.Path;
         ProgressFile.Text = $"{report.Completed} of {report.Total} {(applying ? "changes applied" : "files checked")}{file}";
-        if (applying) SetActions(null, null, null, null, "The approved transaction is applying.");
+        if (applying) SetActions(null, null, null, null, "Cancel is off while files are changing.");
     }
 
-    private async Task VerifyAndPlayAsync(SyncPlan plan)
+    private async void PackCard_Click(object sender, RoutedEventArgs args)
     {
-        var verified = false;
-        await RunOperationAsync("Checking managed files", "Making sure the profile still matches the release.",
+        if (operation != null) return;
+        if (packError != null) await CheckEverythingAsync(automatic: false);
+        else if (packChanges > 0) await CheckAsync();
+        else ShowPlay(null);
+    }
+
+    private async void Play_Click(object sender, RoutedEventArgs args)
+    {
+        if (operation != null || !Installed) return;
+        SyncPlan? plan = null;
+        await RunOperationAsync(Step.Play, "Checking your install", "Making sure every file matches the release before playing.",
             true, async token =>
             {
-                await session.VerifyCurrentAsync(plan, token);
-                verified = true;
+                plan = await session.CheckAsync(token);
+                RecordPlan(plan);
             });
-        if (verified) await PlayAsync();
+        if (plan == null) return;
+        if (plan.Entries.Any(row => row.Action != PlanAction.Keep)) ShowSyncReview(plan);
+        else await OpenGameAsync();
     }
 
-    private Task PlayAsync()
-    {
-        if (IsStandalone) return OpenStandaloneAsync();
-        MessageBox.Show(this, $"Open CurseForge, choose “{ProfileName}” and press Play.", "Play in CurseForge",
-            MessageBoxButton.OK, MessageBoxImage.Information);
-        Close();
-        return Task.CompletedTask;
-    }
-
+    // ---------------------------------------------------------------- restore and recovery (footer)
     private async void PrepareRestore_Click(object sender, RoutedEventArgs args) =>
-        await RunOperationAsync("Checking the last backup", "Preparing a list of every change the restore will make.",
+        await RunOperationAsync(Step.Review, "Checking the last backup", "Preparing a list of every change the restore will make.",
             false, async _ => ShowRestoreReview(await session.PrepareRestoreAsync()));
 
     private void ShowRestoreReview(RestorePlan plan)
     {
-        SwitchPane(ReviewPane);
+        SetStep(Step.Review, ReviewPane);
         ReviewHeading.Text = "Restore your last backup";
         ReviewSubtitle.Text = "Review every change before restoring. Current versions are backed up first.";
-        ReviewSummary.Text = $"{ProfileName}  ·  {ChangeCount(plan.Entries.Count(row => row.Action != PlanAction.Keep))} to restore";
-        ReviewGrid.ItemsSource = plan.Entries.Select(ReviewRow.FromRestore).ToArray();
+        ReviewSummary.Text = $"Wars & Zombies  ·  {ChangeCount(plan.Entries.Count(row => row.Action != PlanAction.Keep))} to restore";
+        ReviewGrid.ItemsSource = plan.Entries.Where(row => row.Action != PlanAction.Keep).Select(ReviewRow.FromRestore).ToArray();
         ShowHashes.IsChecked = false;
         SetManualNotice(null);
-        SetActions("Restore backup", () => RestoreAsync(plan), "Cancel", ShowSetup,
-            "Restoring changes the selected profile. Check for updates again before playing.");
+        SetActions("Restore backup", () => RestoreAsync(plan), "Back", ShowHome,
+            "Check for updates again before playing.");
     }
 
-    private Task RestoreAsync(RestorePlan plan) => RunOperationAsync("Restoring the last backup",
-        "Saving the current files and restoring the reviewed versions.", false, async _ =>
+    private Task RestoreAsync(RestorePlan plan) => RunOperationAsync(Step.Update, "Restoring the last backup",
+        "Saving the current files and restoring the reviewed versions.", false, async token =>
         {
             await session.RestoreAsync(plan);
-            UpdateNotice.Text = "Backup restored. Check for updates before playing.";
             ShowStatus("Backup restored.", "Check for updates before joining the server.",
-                "Current versions were saved to a local backup.", "Check for updates", CheckAsync, "Close", Close);
+                "Current versions were saved to a local backup.", "Check for updates", CheckAsync, "Back", ShowHome);
+            _ = CheckEverythingAsync(automatic: false);
         });
 
     private async Task RecoverAsync()
     {
-        if (MessageBox.Show(this, "Recover the previous managed files recorded by the interrupted sync?",
-                "Recover interrupted sync", MessageBoxButton.YesNo, MessageBoxImage.Warning,
+        if (MessageBox.Show(this, "Recover the previous files recorded by the interrupted update?",
+                "Recover interrupted update", MessageBoxButton.YesNo, MessageBoxImage.Warning,
                 MessageBoxResult.No) != MessageBoxResult.Yes) return;
-        await RunOperationAsync("Recovering the interrupted sync", "Checking the journal and preserving local backups.",
+        await RunOperationAsync(Step.Update, "Recovering the interrupted update", "Checking the journal and keeping local backups.",
             false, async _ =>
             {
                 var recovered = await session.RecoverAsync();
-                ShowStatus(recovered ? "Recovery complete." : "No interrupted sync found.",
-                    "Check the selected profile again before playing.", null, "Check for updates", CheckAsync,
-                    "Back", ShowSetup);
+                ShowStatus(recovered ? "Recovery complete." : "No interrupted update found.",
+                    "Check for updates again before playing.", null, "Check for updates", CheckAsync, "Back", ShowHome);
             });
     }
 
-    private async Task RunOperationAsync(string title, string description, bool cancellable,
+    // ---------------------------------------------------------------- shared plumbing
+    private async Task RunOperationAsync(Step shownStep, string title, string description, bool cancellable,
         Func<CancellationToken, Task> work)
     {
         if (operation != null) return;
         using var cancel = new CancellationTokenSource();
         operation = cancel;
         activeFile = null;
-        SwitchPane(ProgressPane);
+        SetStep(shownStep, ProgressPane);
         ProgressHeading.Text = title;
         ProgressSubtitle.Text = description;
         ProgressFile.Text = "";
         ProgressMeter.IsIndeterminate = true;
-        SetActions(null, null, cancellable ? "Cancel" : null, cancellable ? RequestCancel : null,
-            "Leave the selected profile unchanged while the app is working.");
+        SetActions(null, null, cancellable ? "Cancel" : null, cancellable ? RequestCancel : null, "");
         UpdateAvailability();
         try
         {
@@ -270,17 +273,16 @@ public partial class MainWindow : Window
         }
         catch (OperationCanceledException) when (cancel.IsCancellationRequested)
         {
-            ShowStatus("Canceled.", "No managed files were changed.", null, "Check for updates", CheckAsync,
-                "Back", ShowSetup);
+            ShowStatus("Canceled.", "No files were changed.", null, "Check for updates", CheckAsync, "Back", ShowHome);
         }
         catch (RecoveryRequiredException)
         {
-            ShowStatus("Recovery needed.", "An earlier sync was interrupted. Review the log or recover before checking again.",
-                null, "Recover interrupted sync", RecoverAsync, "Back", ShowSetup, isError: true);
+            ShowStatus("Recovery needed.", "An earlier update was interrupted. Review the log or recover before checking again.",
+                null, "Recover interrupted update", RecoverAsync, "Back", ShowHome, isError: true);
         }
         catch (Exception ex) when (IsExpected(ex))
         {
-            ShowError(ex, "Couldn’t finish this operation.");
+            ShowError(ex, "Couldn’t finish this step.");
         }
         finally
         {
@@ -302,35 +304,97 @@ public partial class MainWindow : Window
         {
             InvalidDataException => ex.Message,
             InvalidOperationException => ex.Message,
-            UnauthorizedAccessException => "Windows denied access to the selected files.",
+            UnauthorizedAccessException => "Windows denied access to the install folder.",
             IOException when ex.Message is "Could not reach GitHub to check for updates." or "The release request timed out."
                 => ex.Message,
-            _ => "A file or network request could not be completed. Close Minecraft and check the local log."
+            _ => "A file or network request could not be completed. Close Minecraft and check the log."
         };
         var detail = activeFile == null ? null : $"File: {activeFile}";
-        var canRetry = session.Profile != null;
-        ShowStatus(title, reason, detail, canRetry ? "Check for updates" : null,
-            canRetry ? CheckAsync : null, "Back", ShowSetup, isError: true);
+        ShowStatus(title, reason, detail, Installed ? "Check for updates" : null, Installed ? CheckAsync : null,
+            "Back", ShowHome, isError: true);
     }
 
     private void ShowStatus(string heading, string subtitle, string? detail, string? primary, Func<Task>? action,
         string secondary, Action back, bool isError = false)
     {
-        SwitchPane(StatusPane);
+        SetStep(step, StatusPane);
         StatusHeading.Text = heading;
-        StatusHeading.Foreground = (Brush)FindResource(isError ? "Red" : "Ink");
+        StatusHeading.Foreground = (Brush)FindResource(isError ? "Bad" : "Ink");
         StatusSubtitle.Text = subtitle;
         StatusDetails.Text = detail ?? "";
         StatusDetails.Visibility = detail == null ? Visibility.Collapsed : Visibility.Visible;
-        SetActions(primary, action, secondary, back, LaunchNote);
+        SetActions(primary, action, secondary, back, "");
     }
 
-    private void SwitchPane(UIElement shown)
+    private void SetStep(Step current, UIElement pane)
     {
-        SetupPane.Visibility = shown == SetupPane ? Visibility.Visible : Visibility.Collapsed;
-        ReviewPane.Visibility = shown == ReviewPane ? Visibility.Visible : Visibility.Collapsed;
-        ProgressPane.Visibility = shown == ProgressPane ? Visibility.Visible : Visibility.Collapsed;
-        StatusPane.Visibility = shown == StatusPane ? Visibility.Visible : Visibility.Collapsed;
+        step = current;
+        foreach (var candidate in new UIElement[] { InstallPane, CheckPane, ReviewPane, ProgressPane, PlayPane, StatusPane })
+            candidate.Visibility = candidate == pane ? Visibility.Visible : Visibility.Collapsed;
+        BuildRail();
+        UpdateAvailability();
+    }
+
+    /// <summary>The step rail: done steps are filled with a check, the current one is ringed.</summary>
+    private void BuildRail()
+    {
+        RailHost.Children.Clear();
+        string[] names = ["Install", "Check", "Review", "Update", "Play"];
+        var current = (int)step;
+        var lines = new Grid { Margin = new Thickness(30, 0, 30, 0) };
+        var dots = new Grid { Margin = new Thickness(30, 0, 30, 0) };
+        lines.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0.5, GridUnitType.Star) });
+        for (var i = 0; i < names.Length; i++)
+        {
+            if (i < names.Length - 1) lines.ColumnDefinitions.Add(new ColumnDefinition());
+            dots.ColumnDefinitions.Add(new ColumnDefinition());
+        }
+        lines.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0.5, GridUnitType.Star) });
+        for (var i = 0; i < names.Length - 1; i++)
+        {
+            var line = new Rectangle { Height = 2, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(16, 20, 16, 0),
+                Fill = (Brush)FindResource(i < current ? "Accent" : "Line") };
+            Grid.SetColumn(line, i + 1);
+            lines.Children.Add(line);
+        }
+        for (var i = 0; i < names.Length; i++)
+        {
+            var done = i < current;
+            var circle = new Grid { Width = 26, Height = 26, Margin = new Thickness(0, 8, 0, 0) };
+            circle.Children.Add(new Ellipse
+            {
+                Fill = (Brush)FindResource(done ? "Accent" : i == current ? "Soft" : "Paper"),
+                Stroke = i == current ? (Brush)FindResource("Accent") : null, StrokeThickness = 2
+            });
+            if (done)
+                circle.Children.Add(new System.Windows.Shapes.Path
+                {
+                    Data = Geometry.Parse("M 7,13.5 L 11,17.5 L 19,9"), Stroke = (Brush)FindResource("OnAccent"),
+                    StrokeThickness = 2.4, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round
+                });
+            else
+                circle.Children.Add(new TextBlock
+                {
+                    Text = (i + 1).ToString(), FontSize = 12, FontWeight = FontWeights.Bold,
+                    Foreground = (Brush)FindResource(i == current ? "Ink" : "Muted"),
+                    HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
+                });
+            var label = new TextBlock
+            {
+                Text = names[i], FontSize = 12, Margin = new Thickness(0, 5, 0, 0), HorizontalAlignment = HorizontalAlignment.Center,
+                FontWeight = i == current ? FontWeights.SemiBold : FontWeights.Normal,
+                Foreground = (Brush)FindResource(i <= current ? "Ink" : "Muted")
+            };
+            var column = new StackPanel();
+            column.Children.Add(circle);
+            column.Children.Add(label);
+            System.Windows.Automation.AutomationProperties.SetName(column,
+                $"Step {i + 1} of 5: {names[i]}{(i == current ? ", current" : done ? ", done" : "")}");
+            Grid.SetColumn(column, i);
+            dots.Children.Add(column);
+        }
+        RailHost.Children.Add(lines);
+        RailHost.Children.Add(dots);
     }
 
     private void SetActions(string? primary, Func<Task>? action, string? secondary, Action? back, string note)
@@ -348,11 +412,16 @@ public partial class MainWindow : Window
 
     private void UpdateAvailability()
     {
-        var ready = operation == null && session.Profile != null;
+        var idle = operation == null;
+        var ready = idle && Installed;
         PackDefaultsButton.IsEnabled = ready;
         RestoreButton.IsEnabled = ready;
         ViewLogButton.IsEnabled = ready;
-        OpenLogFolderButton.IsEnabled = ready;
+        CheckNowButton.IsEnabled = idle && checking == null;
+        ChangeFolderButton.IsEnabled = idle;
+        PlayButton.IsEnabled = idle;
+        LauncherCardButton.IsEnabled = idle;
+        PackCardButton.IsEnabled = idle;
     }
 
     private void SetManualNotice(string? text)
@@ -386,18 +455,9 @@ public partial class MainWindow : Window
             OpenExternal(page.AbsoluteUri);
     }
 
-    private void OpenLogFolder_Click(object sender, RoutedEventArgs args)
+    private void OpenInstallFolder_Click(object sender, RoutedEventArgs args)
     {
-        try
-        {
-            var directory = session.Profile?.GetExistingLogDirectory();
-            if (directory == null) Inform("The selected profile does not have a sync log folder yet.");
-            else OpenExternal(directory);
-        }
-        catch (Exception ex) when (IsExpected(ex))
-        {
-            Inform("The selected profile’s log folder could not be opened.");
-        }
+        if (Directory.Exists(installRoot)) OpenExternal(installRoot);
     }
 
     private void ViewLog_Click(object sender, RoutedEventArgs args)
@@ -407,33 +467,40 @@ public partial class MainWindow : Window
             var profile = session.Profile;
             var folder = profile?.GetExistingLogDirectory();
             var name = folder == null ? null : Directory.EnumerateFiles(folder, "sync-*.log")
-                .Select(Path.GetFileName).OrderDescending(StringComparer.Ordinal).FirstOrDefault();
-            if (profile == null || name == null)
+                .Select(System.IO.Path.GetFileName).OrderDescending(StringComparer.Ordinal).FirstOrDefault();
+            if (profile == null || folder == null || name == null)
             {
-                Inform("The selected profile does not have a sync log yet.");
+                Inform("There is no update log yet.");
                 return;
             }
             using var reader = new StreamReader(profile.OpenSyncLog(name));
             var buffer = new char[256 * 1024];
             var length = reader.ReadBlock(buffer, 0, buffer.Length);
             var content = new string(buffer, 0, length);
-            if (reader.Peek() >= 0) content += "\n\nUse Open log folder to read the rest of this log.";
-            new Window
+            if (reader.Peek() >= 0) content += "\n\nOpen the log folder to read the rest of this log.";
+            var openFolder = new Button { Content = "Open log folder", Margin = new Thickness(14, 0, 14, 14), HorizontalAlignment = HorizontalAlignment.Left };
+            openFolder.Click += (_, _) => OpenExternal(folder);
+            var layout = new DockPanel();
+            DockPanel.SetDock(openFolder, Dock.Bottom);
+            layout.Children.Add(openFolder);
+            layout.Children.Add(new TextBox
             {
-                Title = "Latest sync log", Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                Width = 790, Height = 470, Background = (Brush)FindResource("Paper"),
-                Content = new TextBox
-                {
-                    Text = content, Margin = new Thickness(14), Padding = new Thickness(10),
-                    Background = (Brush)FindResource("Surface"), Foreground = (Brush)FindResource("Ink"),
-                    FontFamily = new FontFamily("Consolas"), IsReadOnly = true, TextWrapping = TextWrapping.Wrap,
-                    VerticalScrollBarVisibility = ScrollBarVisibility.Auto
-                }
-            }.ShowDialog();
+                Text = content, Margin = new Thickness(14), Padding = new Thickness(10),
+                Background = (Brush)FindResource("Surface"), Foreground = (Brush)FindResource("Ink"),
+                FontFamily = new FontFamily("Consolas"), IsReadOnly = true, TextWrapping = TextWrapping.Wrap,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto
+            });
+            var window = new Window
+            {
+                Title = "Latest update log", Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                Width = 790, Height = 500, Background = (Brush)FindResource("Paper"), Content = layout
+            };
+            window.Resources.MergedDictionaries.Add(Resources.MergedDictionaries[0]);
+            window.ShowDialog();
         }
         catch (Exception ex) when (IsExpected(ex))
         {
-            Inform("The selected profile’s sync log could not be read.");
+            Inform("The update log could not be read.");
         }
     }
 
@@ -451,7 +518,16 @@ public partial class MainWindow : Window
 
     private static string ChangeCount(int count) => $"{count} {(count == 1 ? "change" : "changes")}";
 
-    private string ProfileName => session.Profile == null ? "Selected profile" : Path.GetFileName(session.Profile.Root);
+    private static long DownloadBytes(SyncPlan plan) =>
+        plan.Entries.Where(row => row.Action is PlanAction.Add or PlanAction.Update).Sum(row => row.Desired?.Size ?? 0);
+
+    internal static string FormatSize(long bytes) => bytes switch
+    {
+        >= 1024L * 1024 * 1024 => $"{bytes / (1024.0 * 1024 * 1024):0.0} GB",
+        >= 1024L * 1024 => $"{bytes / (1024.0 * 1024):0.0} MB",
+        >= 1024 => $"{bytes / 1024.0:0.0} KB",
+        _ => $"{bytes} B"
+    };
 
     private static bool IsExpected(Exception ex) =>
         ex is InvalidDataException or InvalidOperationException or IOException or UnauthorizedAccessException or ArgumentException;
@@ -461,14 +537,14 @@ public partial class MainWindow : Window
         if (operation != null)
         {
             e.Cancel = true;
-            FooterNote.Text = "Wait for the current operation to finish.";
+            FooterNote.Text = "Wait for the current step to finish.";
         }
         base.OnClosing(e);
     }
 
     protected override void OnClosed(EventArgs e)
     {
-        CancelProfileCheck();
+        StopChecks();
         downloader.Dispose();
         releases.Dispose();
         base.OnClosed(e);

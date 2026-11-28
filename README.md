@@ -1,22 +1,20 @@
 # Wars & Zombies Sync
 
-Wars & Zombies Sync is a Windows utility that checks and updates the managed files in an existing CurseForge profile. The WPF app follows the approved English dark-olive design. [UI mockups](https://github.com/Flinterino/wz-sync/pull/1)
+Wars & Zombies Sync installs and updates the Wars & Zombies pack on Windows. It is standalone: the pack lives in its own folder and you play it through the official Minecraft Launcher, which keeps your Microsoft sign-in. CurseForge is not needed. The app uses the guided-steps design in the Steel theme that the owner approved in review round 3.
 
-Choose your existing profile and select Lite or Full. Check for updates, then review every file, its current and proposed sizes, and its source. Open **Show SHA-256 details** to see both hashes. **Apply & Play** approves the displayed changes. Close Minecraft before applying. Once the app has verified the managed files, open your profile in CurseForge and press **Play**.
+The app walks through five steps: **Install**, **Check**, **Review**, **Update** and **Play**.
 
-The app looks for CurseForge’s default Windows Instances folder. Use **Browse** for a custom location. Required manual files block Apply. Update those files in CurseForge and check again. [CurseForge folder setup](https://support.curseforge.com/support/solutions/articles/9000218572)
+- **Install** asks for a folder (default `%LOCALAPPDATA%\WarsAndZombies`). It installs NeoForge 21.1.265 with its official installer, using the Java 21 that the Minecraft Launcher downloads. It then lists every file in the latest release for you to review. An earlier "Standalone Lite" install is adopted instead of installing again. Install needs a full-pack release, one whose manifest manages all of `mods/`. A narrower update release can update an install but cannot create one.
+- **Check** runs every time the app opens. It checks both the launcher and the pack, and the status strip under the steps shows the result for each. **Check now** checks again at any time. While the app stays open it re-checks on its own every 30 minutes.
+- **Review** lists every file that would change, with its size and source. Open **Show SHA-256 details** to see both hashes. Nothing changes until you choose **Approve & update**. Required manual files block the update.
+- **Update** downloads and checks every file, backs up the old ones, then applies the change.
+- **Play** checks the files once more, writes the "Wars & Zombies (WzSync)" profile to the Minecraft Launcher and opens it. Press Play there.
 
-**Restore backup** shows the full inverse plan and asks you to approve it. Check for updates again after a restore. **View sync log** shows the latest operation log, and **Open log folder** opens the existing local `.wzsync` folder.
+**Memory for Minecraft** is a slider on the Install and Play steps. It runs from 4 GB to your PC's RAM minus 8 GB, which stays free for Windows. The recommended amount is marked on it: two thirds of your RAM, at most 10 GB.
 
-The app reads the manifest and its checksum from the same tagged GitHub release. The manifest version matches the release tag. Checks display a missing-release error until both assets are available for the selected pack. [GitHub release asset links](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases)
+**Restore backup** shows every change the restore would make and asks you to approve it. Check for updates again after a restore. **Pack settings** offers the bundled mod configs plus first-run options and keybind presets. Existing personal options are kept. **Logs** shows the latest update log and opens its folder.
 
-## Startup checks and pack settings
-
-When WzSync opens, it compares the selected profile with the latest published manifest and reports whether an update is available. It remembers the last selection on this PC. Use **Check for updates** to review files and approve an update.
-
-**Review pack default settings** offers the bundled mod configs plus first-run options and keybind presets used by Default Options. Existing personal options are preserved. Changed mod configs can be restored with **Restore backup**.
-
-**Set up Standalone Lite** creates an isolated profile from a matching local Lite installation. The official Minecraft Launcher handles sign-in and Play after NeoForge 21.1.265 has been installed. The preview requires a local Lite source for the initial import. Standalone Lite caps Minecraft's Java heap at 10 GB and chooses a lower limit on PCs with less RAM.
+The app reads the manifest and its checksum from the same tagged GitHub release. The manifest version must match the release tag. [GitHub release asset links](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases)
 
 ## Download and verify
 
