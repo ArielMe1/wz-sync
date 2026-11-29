@@ -12,6 +12,11 @@ The app walks through five steps: **Install**, **Check**, **Review**, **Update**
 
 **Memory for Minecraft** is a slider on the Install and Play steps. It runs from 4 GB to your PC's RAM minus 8 GB, which stays free for Windows. The recommended amount is marked on it: two thirds of your RAM, at most 10 GB.
 
+**Optional mods** sits on the Play step. After installing, you can turn extras off: Distant Horizons, Create: Sky's 3D clouds and Rustling Leaves.
+- A turned-off mod's jar moves to `mods_disabled\`, and updates leave it out, so they don't add it back.
+- A config entry such as the Create: Sky clouds only changes one setting. The mod stays installed.
+- The list is data in `src/WzSync.App/Standalone/optional-mods.json`. Each entry has an id, a label, a kind (`remove-jar` or `config`), the jar name prefix, a one-line note for players, and for `config` entries the file, section, key and on/off values.
+
 **Restore backup** shows every change the restore would make and asks you to approve it. Check for updates again after a restore. **Pack settings** offers the bundled mod configs plus first-run options and keybind presets. Existing personal options are kept. **Logs** shows the latest update log and opens its folder.
 
 The app reads the manifest and its checksum from the same tagged GitHub release. The manifest version must match the release tag. [GitHub release asset links](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases)

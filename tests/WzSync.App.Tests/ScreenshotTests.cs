@@ -55,6 +55,25 @@ public sealed class ScreenshotTests
                 {"schema":1,"pack":"full","version":"{{live.Version}}","minecraft":"1.21.1","loader":"neoforge-21.1.265","managed":["mods/"],"files":[]}
                 """);
             await Shoot(new SyncSession((_, _) => Task.FromResult(upToDate), downloader), new WindowFixture(installed), output, "built-play", null);
+
+            // 5. Play with the optional mods card: stand-ins named like the owner's LITE jars, Create: Sky clouds turned off.
+            var lite = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "curseforge", "minecraft", "Instances", "Wars & Zombies ULTIMATE (FPS)");
+            var rows = new List<string>();
+            foreach (var prefix in new[] { "DistantHorizons-", "rustling_leaves-", "createsky-" })
+            {
+                var name = Directory.Exists(Path.Combine(lite, "mods"))
+                    ? Directory.EnumerateFiles(Path.Combine(lite, "mods"), prefix + "*.jar").Select(Path.GetFileName).FirstOrDefault() ?? prefix + "1.jar" : prefix + "1.jar";
+                var bytes = System.Text.Encoding.UTF8.GetBytes(prefix);
+                File.WriteAllBytes(Path.Combine(installed, "mods", name), bytes);
+                var sha = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes));
+                rows.Add($$"""{"path":"mods/{{name}}","sha256":"{{sha}}","size":{{bytes.Length}},"source":"github","url":"https://github.com/Flinterino/wz-sync/releases/download/{{live.Version}}/{{sha}}.jar","page":null,"availability":"download","reason":null}""");
+            }
+            Directory.CreateDirectory(Path.Combine(installed, "config"));
+            File.WriteAllText(Path.Combine(installed, "config", "createsky-client.toml"), "[clouds]\n\tenabled = false\n");
+            var withExtras = ManifestParser.Parse($$"""
+                {"schema":1,"pack":"lite","version":"{{live.Version}}","minecraft":"1.21.1","loader":"neoforge-21.1.265","managed":["mods/"],"files":[{{string.Join(",", rows)}}]}
+                """);
+            await Shoot(new SyncSession((_, _) => Task.FromResult(withExtras), downloader), new WindowFixture(installed), output, "built-play-optional", null);
         }
         finally { Directory.Delete(installed, true); }
     });

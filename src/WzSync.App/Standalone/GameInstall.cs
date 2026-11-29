@@ -6,7 +6,7 @@ using WzSync.Core;
 namespace WzSync.App;
 
 /// <summary>Launcher settings kept on this PC: where the pack is installed and how much memory Minecraft gets.</summary>
-internal sealed record LauncherSettings(string? InstallPath = null, int? MemoryGiB = null);
+internal sealed record LauncherSettings(string? InstallPath = null, int? MemoryGiB = null, string[]? OptionalOff = null);
 
 /// <summary>The standalone Wars &amp; Zombies install: one pack, its own folder, played through the official launcher.</summary>
 internal static class GameInstall

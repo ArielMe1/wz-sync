@@ -46,6 +46,8 @@ public partial class MainWindow : Window
         installRoot = fixture?.InstallRoot ?? GameInstall.ResolvePath(settings);
         totalRam = fixture?.TotalRamGiB ?? MemoryPlan.ThisPcGiB;
         InitializeComponent();
+        // Turned-off optional mods stay out of every update plan, so a check never puts them back.
+        session.ManifestFilter = manifest => OptionalMods.Filter(manifest, OptionalOff);
 
         InstallSteps.ItemsSource = new[]
         {
@@ -119,6 +121,8 @@ public partial class MainWindow : Window
         SetStep(Step.Play, PlayPane);
         PlayVersion.Text = lastPlan == null ? "Matches the latest release." : $"On {lastPlan.Manifest.Version}, the latest release.";
         PlaySummary.Text = summary ?? "";
+        PlaySummary.Visibility = string.IsNullOrEmpty(summary) ? Visibility.Collapsed : Visibility.Visible;
+        RefreshOptionalMods();
         SetActions(null, null, null, null, "");
     }
 

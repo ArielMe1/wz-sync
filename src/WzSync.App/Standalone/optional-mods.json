@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "mods": [
+    {
+      "id": "distanthorizons",
+      "label": "Distant Horizons",
+      "kind": "remove-jar",
+      "jarPrefix": "DistantHorizons-",
+      "disclaimer": "Draws far-away terrain. It needs extra CPU, memory and disk space; turn it off on weaker PCs for smoother FPS."
+    },
+    {
+      "id": "createsky-clouds",
+      "label": "Create: Sky 3D clouds",
+      "kind": "config",
+      "jarPrefix": "createsky-",
+      "file": "config/createsky-client.toml",
+      "section": "clouds",
+      "key": "enabled",
+      "on": "true",
+      "off": "false",
+      "disclaimer": "Turns off only the 3D clouds. Create: Sky stays installed, so its storms and weather still work."
+    },
+    {
+      "id": "rustling_leaves",
+      "label": "Rustling Leaves",
+      "kind": "remove-jar",
+      "jarPrefix": "rustling_leaves-",
+      "disclaimer": "Falling leaves, leaf piles and gusts. Client-side only, so turning it off never affects joining."
+    }
+  ]
+}

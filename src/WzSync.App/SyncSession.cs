@@ -9,6 +9,18 @@ internal sealed class RecoveryRequiredException() : InvalidOperationException("A
 internal sealed class SyncSession(Func<PackChoice, CancellationToken, Task<SyncManifest>> fetch, VerifiedDownloader downloader)
 {
     internal Func<PackChoice, CancellationToken, Task<SyncManifest>> Fetch => fetch;
+
+    /// <summary>Narrows a verified release manifest before planning (the player's turned-off optional mods). Never widens it.</summary>
+    internal Func<SyncManifest, SyncManifest>? ManifestFilter { get; set; }
+
+    private SyncManifest Narrow(SyncManifest manifest)
+    {
+        var narrowed = ManifestFilter?.Invoke(manifest) ?? manifest;
+        if (narrowed.Version != manifest.Version || narrowed.Pack != manifest.Pack ||
+            !narrowed.Managed.SequenceEqual(manifest.Managed) || narrowed.Files.Any(file => !manifest.Files.Contains(file)))
+            throw new InvalidOperationException("A manifest filter may only leave files out.");
+        return narrowed;
+    }
     internal ProfilePaths? Profile { get; private set; }
     internal PackChoice Pack { get; private set; } = PackChoice.Lite;
     internal SyncPlan? SyncReview { get; private set; }
@@ -37,7 +49,7 @@ internal sealed class SyncSession(Func<PackChoice, CancellationToken, Task<SyncM
         return await Task.Run(async () =>
         {
             RequireNoRecovery(new TransactionEngine(profile, downloader));
-            var manifest = await fetch(pack, token).ConfigureAwait(false);
+            var manifest = Narrow(await fetch(pack, token).ConfigureAwait(false));
             token.ThrowIfCancellationRequested();
             return SyncPlanner.Create(profile, manifest);
         }, token).ConfigureAwait(false);
@@ -49,7 +61,7 @@ internal sealed class SyncSession(Func<PackChoice, CancellationToken, Task<SyncM
         return RunAsync(async (profile, engine) =>
         {
             RequireNoRecovery(engine);
-            var manifest = await fetch(pack, token).ConfigureAwait(false);
+            var manifest = Narrow(await fetch(pack, token).ConfigureAwait(false));
             token.ThrowIfCancellationRequested();
             RequireNoRecovery(engine);
             var plan = SyncPlanner.Create(profile, manifest);

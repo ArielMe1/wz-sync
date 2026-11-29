@@ -28,6 +28,8 @@ public sealed record SyncManifest
     public ImmutableArray<ManifestFile> Files { get; }
     internal SyncManifest(string pack,string version,IEnumerable<string> managed,IEnumerable<ManifestFile> files)
         => (Pack,Version,Managed,Files)=(pack,version,managed.ToImmutableArray(),files.ToImmutableArray());
+    /// <summary>This manifest with some files left out (optional mods the player turned off). It can never add a file.</summary>
+    public SyncManifest Without(Func<ManifestFile,bool> leaveOut) => new(Pack,Version,Managed,Files.Where(file => !leaveOut(file)));
 }
 public static class ManifestParser
 {

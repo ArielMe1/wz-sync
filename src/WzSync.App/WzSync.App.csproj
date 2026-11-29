@@ -8,6 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="Standalone/lite-import.json" LogicalName="WzStandalone.lite-import.json" />
+    <EmbeddedResource Include="Standalone/optional-mods.json" LogicalName="WzStandalone.optional-mods.json" />
     <ProjectReference Include="../WzSync.Core/WzSync.Core.csproj" />
     <InternalsVisibleTo Include="WzSync.App.Tests" />
   </ItemGroup>
