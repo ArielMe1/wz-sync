@@ -12,10 +12,16 @@ public partial class MainWindow
     private LauncherRelease? launcherUpdate;
     private LauncherCheck launcherState = LauncherCheck.Checking;
 
-    // Only the published single-file launcher replaces itself. Development builds and test hosts skip the check.
+    /// <summary>Official builds follow Flinterino/wz-sync; TEST builds (built with -p:WzChannel=test) follow the owner's fork.</summary>
+    internal static LauncherChannel Channel => LauncherChannel.FromName(typeof(MainWindow).Assembly
+        .GetCustomAttributes(typeof(System.Reflection.AssemblyMetadataAttribute), false)
+        .OfType<System.Reflection.AssemblyMetadataAttribute>().FirstOrDefault(a => a.Key == "WzSyncChannel")?.Value);
+
+    // Only the published single-file launcher, under its channel's file name, replaces itself. Development builds and
+    // test hosts skip the check.
     private static string? RunningLauncher =>
         string.IsNullOrEmpty(typeof(MainWindow).Assembly.Location) && Environment.ProcessPath is { } path &&
-        System.IO.Path.GetFileName(path).Equals(ReleaseManifestClient.LauncherName, StringComparison.OrdinalIgnoreCase) ? path : null;
+        System.IO.Path.GetFileName(path).Equals(Channel.AssetName, StringComparison.OrdinalIgnoreCase) ? path : null;
 
     private async Task CheckLauncherStateAsync()
     {
@@ -28,7 +34,7 @@ public partial class MainWindow
         try
         {
             var current = await Task.Run(() => ReleaseManifestClient.HashFile(launcher));
-            launcherUpdate = await releases.CheckLauncherAsync(current);
+            launcherUpdate = await releases.CheckLauncherAsync(current, default, Channel);
             launcherState = launcherUpdate == null ? LauncherCheck.UpToDate : LauncherCheck.UpdateReady;
         }
         catch (Exception ex) when (IsExpected(ex))

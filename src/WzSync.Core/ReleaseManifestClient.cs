@@ -78,13 +78,13 @@ public sealed partial class ReleaseManifestClient : IDisposable
     private static bool IsReleaseTag(string tag) => TagName.IsMatch(tag) && !tag.EndsWith('.');
 
     private async Task<(byte[] Bytes, string Tag)> ReadAssetAsync(string name, string? tag, int maximumBytes,
-        CancellationToken token)
+        CancellationToken token, string releasePath = ReleasePath)
     {
         var route = tag == null ? "latest/download/" : $"download/{tag}/";
-        var uri = new Uri(Origin + ReleasePath + route + name);
+        var uri = new Uri(Origin + releasePath + route + name);
         for (var redirects = 0; ; redirects++)
         {
-            tag = ValidateAsset(uri, name, tag);
+            tag = ValidateAsset(uri, name, tag, releasePath);
             using var response = await client.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
             if (UrlPolicy.IsRedirect(response.StatusCode))
             {
@@ -115,14 +115,14 @@ public sealed partial class ReleaseManifestClient : IDisposable
         }
     }
 
-    private static string? ValidateAsset(Uri uri, string name, string? tag)
+    private static string? ValidateAsset(Uri uri, string name, string? tag, string releasePath = ReleasePath)
     {
         UrlPolicy.ValidateHttps(uri);
         if (uri.Host == "github.com" && uri.Query.Length == 0)
         {
-            if (tag == null && uri.AbsolutePath == ReleasePath + "latest/download/" + name)
+            if (tag == null && uri.AbsolutePath == releasePath + "latest/download/" + name)
                 return null;
-            var prefix = ReleasePath + "download/";
+            var prefix = releasePath + "download/";
             if (uri.AbsolutePath.StartsWith(prefix, StringComparison.Ordinal))
             {
                 var segments = uri.AbsolutePath[prefix.Length..].Split('/');

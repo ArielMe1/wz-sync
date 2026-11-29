@@ -109,8 +109,8 @@ public partial class MainWindow
     {
         (LauncherState.Text, LauncherDot.Fill) = launcherState switch
         {
-            LauncherCheck.UpToDate => ("up to date", Brush("Good")),
-            LauncherCheck.UpdateReady => ("update ready", Brush("Change")),
+            LauncherCheck.UpToDate => ("up to date" + ChannelTag, Brush("Good")),
+            LauncherCheck.UpdateReady => ("update ready" + ChannelTag, Brush("Change")),
             LauncherCheck.Failed => ("couldn’t check", Brush("Bad")),
             LauncherCheck.Development => ("development build", Brush("Faint")),
             _ => ("checking…", Brush("Faint"))
@@ -127,6 +127,7 @@ public partial class MainWindow
     }
 
     private Brush Brush(string key) => (Brush)FindResource(key);
+    private static string ChannelTag => Channel == LauncherChannel.Test ? " (test)" : "";
 
     private void ShowCheck()
     {

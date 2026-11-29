@@ -4,27 +4,48 @@ using System.Text.RegularExpressions;
 
 namespace WzSync.Core;
 
+/// <summary>
+/// Where a launcher looks for its own updates. Two fixed channels only: the official one, and the owner's test channel
+/// (TEST builds from the fork). Neither can be changed from a download. Pack manifests always come from the official repo.
+/// </summary>
+public sealed record LauncherChannel
+{
+    public static readonly LauncherChannel Official = new("/Flinterino/wz-sync/releases/", "WzSync.App.exe", "official");
+    public static readonly LauncherChannel Test = new("/ArielMe1/wz-sync/releases/", "WzSync.App-TEST.exe", "test");
+
+    private LauncherChannel(string releasePath, string assetName, string name) => (ReleasePath, AssetName, Name) = (releasePath, assetName, name);
+    internal string ReleasePath { get; }
+    public string AssetName { get; }
+    public string Name { get; }
+    public static LauncherChannel FromName(string? name) => name == Test.Name ? Test : Official;
+}
+
 /// <summary>A launcher build published in a tagged release, identified by its release checksum.</summary>
-public sealed record LauncherRelease(string Tag, string Sha256);
+public sealed record LauncherRelease(string Tag, string Sha256)
+{
+    public LauncherChannel Channel { get; init; } = LauncherChannel.Official;
+}
 
 public sealed partial class ReleaseManifestClient
 {
     public const string LauncherName = "WzSync.App.exe";
     public const long MaximumLauncherBytes = 512L * 1024 * 1024;
-    private static readonly Regex LauncherChecksum = new(@"^([0-9a-f]{64})  WzSync\.App\.exe(?:\r?\n)?\z", RegexOptions.CultureInvariant);
 
     /// <summary>
-    /// Reads the launcher checksum from the latest release through the same pinned route as the manifests.
+    /// Reads the launcher checksum from the channel's latest release through the same pinned route as the manifests.
     /// Returns null when the latest release already ships the running launcher.
     /// </summary>
-    public async Task<LauncherRelease?> CheckLauncherAsync(string currentSha256, CancellationToken cancellationToken = default)
+    public async Task<LauncherRelease?> CheckLauncherAsync(string currentSha256, CancellationToken cancellationToken = default,
+        LauncherChannel? channel = null)
     {
+        channel ??= LauncherChannel.Official;
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromSeconds(60));
         try
         {
-            var (bytes, tag) = await ReadAssetAsync(LauncherName + ".sha256", null, MaximumChecksumBytes, deadline.Token).ConfigureAwait(false);
-            var release = new LauncherRelease(tag, ParseLauncherChecksum(bytes));
+            var (bytes, tag) = await ReadAssetAsync(channel.AssetName + ".sha256", null, MaximumChecksumBytes, deadline.Token,
+                channel.ReleasePath).ConfigureAwait(false);
+            var release = new LauncherRelease(tag, ParseLauncherChecksum(bytes, channel.AssetName)) { Channel = channel };
             return string.Equals(release.Sha256, currentSha256, StringComparison.OrdinalIgnoreCase) ? null : release;
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
@@ -37,11 +58,12 @@ public sealed partial class ReleaseManifestClient
         }
     }
 
-    internal static string ParseLauncherChecksum(ReadOnlySpan<byte> bytes)
+    internal static string ParseLauncherChecksum(ReadOnlySpan<byte> bytes, string assetName = LauncherName)
     {
         if (bytes.Length > MaximumChecksumBytes || bytes.ContainsAnyExceptInRange((byte)0x0A, (byte)0x7E))
             throw new InvalidDataException("The launcher checksum is malformed.");
-        var match = LauncherChecksum.Match(System.Text.Encoding.ASCII.GetString(bytes));
+        var match = Regex.Match(System.Text.Encoding.ASCII.GetString(bytes),
+            "^([0-9a-f]{64})  " + Regex.Escape(assetName) + @"(?:\r?\n)?\z", RegexOptions.CultureInvariant);
         if (!match.Success) throw new InvalidDataException("The launcher checksum is malformed.");
         return match.Groups[1].Value;
     }
@@ -55,14 +77,15 @@ public sealed partial class ReleaseManifestClient
         ArgumentNullException.ThrowIfNull(release);
         if (!IsReleaseTag(release.Tag) || !Regex.IsMatch(release.Sha256, "^[0-9a-f]{64}\\z"))
             throw new InvalidDataException("Invalid launcher release.");
-        var uri = new Uri(Origin + ReleasePath + $"download/{release.Tag}/" + LauncherName);
+        var channel = release.Channel;
+        var uri = new Uri(Origin + channel.ReleasePath + $"download/{release.Tag}/" + channel.AssetName);
         var created = false;
         var complete = false;
         try
         {
             for (var redirects = 0; ; redirects++)
             {
-                ValidateAsset(uri, LauncherName, release.Tag);
+                ValidateAsset(uri, channel.AssetName, release.Tag, channel.ReleasePath);
                 using var response = await client.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
                 if (UrlPolicy.IsRedirect(response.StatusCode))
                 {

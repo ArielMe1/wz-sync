@@ -30,6 +30,51 @@ public sealed class LauncherUpdateTests : IDisposable
         Assert.Null(await client.CheckLauncherAsync(NewHash.ToUpperInvariant()));
     }
 
+    private const string Fork = "https://github.com/ArielMe1/wz-sync/releases/";
+    private const string TestExe = "WzSync.App-TEST.exe";
+
+    [Fact]
+    public async Task Test_channel_reads_and_downloads_only_from_the_fork_under_the_test_name()
+    {
+        using var handler = new Handler(uri => uri.AbsoluteUri switch
+        {
+            Fork + "latest/download/" + TestExe + ".sha256" => Redirect(Fork + "download/launcher-test-3/" + TestExe + ".sha256"),
+            Fork + "download/launcher-test-3/" + TestExe + ".sha256" => Body(Encoding.ASCII.GetBytes(NewHash + "  " + TestExe + "\n")),
+            Fork + "download/launcher-test-3/" + TestExe => Redirect("https://release-assets.githubusercontent.com/t?sig=1"),
+            "https://release-assets.githubusercontent.com/t?sig=1" => Body(NewLauncher),
+            _ => throw new InvalidOperationException("Unexpected request.")
+        });
+        using var client = new ReleaseManifestClient(handler);
+        var release = await client.CheckLauncherAsync(new string('0', 64), default, LauncherChannel.Test);
+        Assert.NotNull(release);
+        Assert.Equal(("launcher-test-3", NewHash, LauncherChannel.Test), (release!.Tag, release.Sha256, release.Channel));
+        var staged = Path.Combine(root, TestExe + ".new");
+        await client.DownloadLauncherAsync(release, staged);
+        Assert.Equal(NewLauncher, File.ReadAllBytes(staged));
+    }
+
+    [Theory]
+    [InlineData("official", "https://github.com/ArielMe1/wz-sync/releases/download/v1/WzSync.App.exe.sha256")]
+    [InlineData("test", "https://github.com/Flinterino/wz-sync/releases/download/v1/WzSync.App-TEST.exe.sha256")]
+    [InlineData("test", "https://github.com/ArielMe1/wz-sync/releases/download/v1/WzSync.App.exe.sha256")]
+    public async Task Channels_never_cross_repositories_or_asset_names(string channel, string target)
+    {
+        using var handler = new Handler(_ => Redirect(target));
+        using var client = new ReleaseManifestClient(handler);
+        await Assert.ThrowsAsync<InvalidDataException>(() =>
+            client.CheckLauncherAsync(NewHash, default, LauncherChannel.FromName(channel)));
+        Assert.Single(handler.Requests);
+    }
+
+    [Fact]
+    public void Unknown_channel_names_fall_back_to_official()
+    {
+        Assert.Same(LauncherChannel.Official, LauncherChannel.FromName(null));
+        Assert.Same(LauncherChannel.Official, LauncherChannel.FromName("anything-else"));
+        Assert.Throws<InvalidDataException>(() => ReleaseManifestClient.ParseLauncherChecksum(
+            Encoding.ASCII.GetBytes(NewHash + "  " + Exe + "\n"), TestExe));
+    }
+
     [Theory]
     [InlineData("https://github.com/other/project/releases/download/v1/WzSync.App.exe.sha256")]
     [InlineData("https://github.com/Flinterino/wz-sync/releases/download/v1/manifest-full.json.sha256")]

@@ -12,4 +12,8 @@
     <ProjectReference Include="../WzSync.Core/WzSync.Core.csproj" />
     <InternalsVisibleTo Include="WzSync.App.Tests" />
   </ItemGroup>
+  <!-- TEST builds (dotnet publish -p:WzChannel=test) follow the owner's test channel for launcher self-update. -->
+  <ItemGroup Condition="'$(WzChannel)' == 'test'">
+    <AssemblyMetadata Include="WzSyncChannel" Value="test" />
+  </ItemGroup>
 </Project>
