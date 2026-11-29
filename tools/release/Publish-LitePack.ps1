@@ -145,7 +145,8 @@ Step 'Hosting the team''s own jars on the release'
 $approvedList = Join-Path $root 'tools\WzSync.Release\approved-jars.tsv'
 $ownArgs = @('-I', (Join-Path $PSScriptRoot 'own_jars.py'), $dist, '--version', $Version, '--repository', $Repository,
     '--mods', (Join-Path $Instance 'mods'), '--approved', $approvedList, '--approve', '--modrinth-metadata', $modrinth,
-    '--metadata', (Join-Path $Instance 'minecraftinstance.json'))
+    '--metadata', (Join-Path $Instance 'minecraftinstance.json'),
+    '--instance', $Instance, '--pinned', (Join-Path $root 'src\WzSync.Core\pinned-files.tsv'))
 # A dry run approves new own jars only for its own validation and puts the list back exactly as it was afterwards.
 $approvedBefore = [IO.File]::ReadAllBytes($approvedList)
 function Undo-DryRunApprovals { if ($DryRun) { [IO.File]::WriteAllBytes($approvedList, $approvedBefore) } }
@@ -153,6 +154,7 @@ $ownReport = & $Python @ownArgs
 if ($LASTEXITCODE -ne 0) { Undo-DryRunApprovals; throw "own_jars.py failed: $ownReport" }
 $own = $ownReport | Select-Object -Last 1 | ConvertFrom-Json
 Write-Host "$($own.own_jars) own jar(s) hosted on the release."
+if ($own.tools) { Write-Host "Tools shipped at their pinned paths: $($own.tools -join ', ')" }
 if ($own.from_curseforge) { Write-Host "From CurseForge by exact bytes (renamed on disk): $($own.from_curseforge -join ', ')" }
 if ($own.from_modrinth) { Write-Host "From Modrinth by exact bytes: $($own.from_modrinth -join ', ')" }
 if ($own.newly_approved) {

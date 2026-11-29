@@ -110,6 +110,7 @@ public partial class MainWindow
         await RunOperationAsync(Step.Play, "Opening the Minecraft Launcher", "Preparing the Wars & Zombies profile.", false, async token =>
         {
             if (java != null) await InstallLoaderAsync(java, token);
+            if (session.Profile is { } profile) ManagedPolicy.EnsurePackFolders(profile);
             StandaloneSetup.RequireLauncherClosed();
             OfficialLauncherProfile.Register(StandaloneSetup.OfficialRoot, installRoot, Memory);
             StandaloneSetup.OpenOfficialLauncher();

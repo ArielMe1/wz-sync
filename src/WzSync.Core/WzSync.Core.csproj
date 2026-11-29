@@ -8,5 +8,6 @@
 
   <ItemGroup>
     <EmbeddedResource Include="pack-defaults.zip" LogicalName="WzSync.Core.pack-defaults.zip" />
+    <EmbeddedResource Include="pinned-files.tsv" LogicalName="WzSync.Core.pinned-files.tsv" />
   </ItemGroup>
 </Project>

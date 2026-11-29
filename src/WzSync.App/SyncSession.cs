@@ -98,9 +98,10 @@ internal sealed class SyncSession(Func<PackChoice, CancellationToken, Task<SyncM
             DiscardReview();
             throw new InvalidOperationException("Review an applicable plan before approving the sync.");
         }
-        await RunAsync(async (_, engine) =>
+        await RunAsync(async (profile, engine) =>
         {
             await engine.ApplyAsync(shown, token, progress).ConfigureAwait(false);
+            ManagedPolicy.EnsurePackFolders(profile);   // empty folders pack mods expect (vista_web_content_cache)
             return shown;
         }, plan => appliedReview = plan);
     }

@@ -8,7 +8,9 @@ paths. To make sure players end up with the same jars as the one modpack:
     the previous feed's managed paths, the jar names in tools/release/retired-jars.txt, and any --retire names,
   * a file the previous feed already shipped with the same bytes from the same kind of source keeps its exact row
     (a mod whose author blocks other launchers on CurseForge moves to the same file on Modrinth),
-  * configs are not managed, so players keep their own settings.
+  * configs are not managed, so players keep their own settings,
+  * the pinned tool files (ffmpeg, ffprobe, yt-dlp) are left out: the CurseForge-profile launcher only accepts mods and
+    a fixed config list, and players on it get those files from the /client_pack zip.
 
 Input is a whole-pack bundle from Publish-LitePack.ps1 (builder + own_jars.py); its own jars are re-hosted on the new
 release. Writes manifest-full.json, manifest-lite.json, their .sha256 files and sync-assets/<version>/.

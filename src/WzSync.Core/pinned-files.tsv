@@ -1,0 +1,7 @@
+# Tools that pack mods run (Vista's and AnalogLib's ffmpeg, ffprobe and yt-dlp), shipped with every release so players
+# aren't stuck downloading them (owner, 29.11.2026). Exact path and SHA-256 pairs, compiled into the launcher: a release
+# can ship these files but never change them. Updating one means a launcher update. The release tools read this list too.
+vista_ffmpeg_bin/ffmpeg.exe	3256173f3f8bffd7df12227c68adf68025edb1832273a9530688a7bb1ed8edec
+vista_ffmpeg_bin/ffprobe.exe	f0d36ecbbdd3bcfac3efa078c96c7271c2e68b3810595552ac3b7f17e9a65c52
+.analoglib/bin/ffmpeg.exe	3256173f3f8bffd7df12227c68adf68025edb1832273a9530688a7bb1ed8edec
+.analoglib/bin/yt-dlp.exe	f5389d3698ecde4ef06f4e6b1ce0294fe9ac1396228c8990b8d3416d6d177a7d

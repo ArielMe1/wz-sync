@@ -51,5 +51,10 @@ public sealed class PolicyTests
     }
 
     [Fact]
-    public void Exact_policy_has_twenty_two_rules() => Assert.Equal(22, ManagedPolicy.Rules.Count);
+    public void Exact_policy_has_twenty_six_rules()
+    {
+        // 22 mods/config rules plus the four pinned tool files (owner, 29.11.2026), each pinned to one SHA-256.
+        Assert.Equal(26, ManagedPolicy.Rules.Count);
+        Assert.Equal(ManagedPolicy.PinnedFiles.Keys.Order(), ManagedPolicy.Rules.Where(rule => rule.EndsWith(".exe")).Order());
+    }
 }

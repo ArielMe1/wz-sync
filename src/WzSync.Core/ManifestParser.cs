@@ -58,6 +58,7 @@ public static class ManifestParser
                 if(!paths.Add(path)||!ManagedPolicy.Includes(managed,path)) throw new InvalidDataException("Duplicate or undeclared file path.");
                 var hash=Text(row,"sha256"); var size=row.GetProperty("size").GetInt64();
                 if(!Regex.IsMatch(hash,"^[a-fA-F0-9]{64}\\z") || size<0) throw new InvalidDataException("Invalid file integrity metadata.");
+                ManagedPolicy.CheckPinned(path,hash);
                 var source=Text(row,"source"); var availability=Text(row,"availability");
                 var url=Url(row,"url"); var page=Url(row,"page"); var reason=NullableText(row,"reason");
                 if(source is not ("github" or "curseforge" or "modrinth" or "unresolved") || availability is not ("download" or "manual") ||

@@ -32,7 +32,9 @@ internal static class ReleaseBundle
                 var extension = Path.GetExtension(row.Path);
                 var allowedExtension = row.Path.StartsWith("mods/", StringComparison.Ordinal)
                     ? extension == ".jar" && (row.Path.StartsWith("mods/wz_", StringComparison.Ordinal) || IsApprovedProjectJar(row.Path, row.Sha256))
-                    : extension is ".json" or ".toml" or ".properties";
+                    : ManagedPolicy.PinnedFiles.ContainsKey(row.Path)
+                        ? extension == ".exe"   // the manifest parser already checked the pinned SHA-256
+                        : extension is ".json" or ".toml" or ".properties";
                 if (row.Availability != "download" || !allowedExtension)
                     throw new InvalidDataException("An owned asset has an unsupported managed path or availability.");
 
