@@ -103,6 +103,17 @@ public sealed class ReleaseBundleTests : IDisposable
         Assert.Contains("regular files", result.Message);
     }
 
+    [Fact]
+    public void Empty_files_need_no_release_asset()
+    {
+        const string empty = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+        var row = $$"""{"path":"config/catalogue_favourites.txt","sha256":"{{empty}}","size":0,"source":"github","url":"https://github.com/Flinterino/wz-sync/releases/download/{{Tag}}/{{empty}}.txt","page":null,"availability":"download","reason":null}""";
+        var full = ManifestTests.Json(row, "\"config/\"");
+        WriteManifest("full", full);
+        WriteManifest("lite", full.Replace("\"full\"", "\"lite\""));
+        Assert.Equal(0, ReleaseBundle.Validate(root, Tag));
+    }
+
     private void Fixture()
     {
         // Test-only bytes. Production manifests and owned payloads come from the upstream pack builder.

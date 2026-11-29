@@ -26,6 +26,16 @@ public sealed class DownloadTests : IDisposable
         protected override bool TryComputeLength(out long length) { length=0; return false; }
         protected override Task SerializeToStreamAsync(Stream stream,TransportContext? context) => stream.WriteAsync(bytes).AsTask();
     }
+    [Fact]
+    public async Task Empty_files_are_staged_without_a_download()
+    {
+        using var handler=new Handler(_=>throw new InvalidOperationException("No request expected.")); using var downloader=new VerifiedDownloader(handler);
+        var empty=Row($"https://github.com/Flinterino/wz-sync/releases/download/v1/{VerifiedDownloader.EmptySha256}.jar",size:0,hash:VerifiedDownloader.EmptySha256);
+        var stage=await downloader.StageAsync(new ProfilePaths(root),empty,"v1","tmp/e");
+        Assert.Equal(0,new FileInfo(stage).Length); Assert.Empty(handler.Requests);
+        var lying=Row($"https://github.com/Flinterino/wz-sync/releases/download/v1/{Hash}.jar",size:0);
+        await Assert.ThrowsAsync<InvalidDataException>(()=>downloader.StageAsync(new ProfilePaths(root),lying,"v1","tmp/f"));
+    }
     [Theory] [InlineData(6)] [InlineData(8)] [InlineData(7)]
     public async Task Stream_without_length_is_bounded_and_hashed(int count)
     {

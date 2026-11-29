@@ -134,7 +134,8 @@ def main(argv=None):
                 new_approvals.append((rel, sha256))
             asset = sha256 + extension(rel)
             row.update(url=base + asset, page=f'https://github.com/{args.repository}')
-            hosted[asset] = file
+            if data:   # an empty file has no asset: GitHub refuses zero-byte uploads and the launcher creates it itself
+                hosted[asset] = file
         rows.append(row)
 
     if new_approvals and not args.approve:

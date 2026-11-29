@@ -41,6 +41,8 @@ internal static class ReleaseBundle
                         : true;
                 if (row.Availability != "download" || !allowedExtension)
                     throw new InvalidDataException("An owned asset has an unsupported managed path or availability.");
+                // Empty files have no asset: GitHub refuses zero-byte uploads and the launcher creates them itself.
+                if (row.Size == 0 && row.Sha256 == VerifiedDownloader.EmptySha256) continue;
 
                 var asset = row.Sha256 + extension;
                 var expected = new FileSnapshot(row.Size, row.Sha256);

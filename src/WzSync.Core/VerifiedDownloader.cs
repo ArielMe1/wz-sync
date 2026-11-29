@@ -6,6 +6,8 @@ public sealed class VerifiedDownloader : IDisposable
 {
     private readonly HttpClient client;
     private readonly string releasePath=UrlPolicy.OfficialReleasePath;
+    /// <summary>SHA-256 of zero bytes.</summary>
+    public const string EmptySha256="e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
     public VerifiedDownloader() : this(UrlPolicy.CreateHandler()) { }
     /// <summary>Own files come only from the channel's repository, the same one the manifest was read from.</summary>
     public VerifiedDownloader(LauncherChannel channel) : this(UrlPolicy.CreateHandler()) => releasePath=channel.ReleasePath;
@@ -23,6 +25,24 @@ public sealed class VerifiedDownloader : IDisposable
         if(!stateRelativePath.StartsWith("tmp/",StringComparison.Ordinal)) throw new InvalidDataException("Staging must be below state tmp.");
         paths.ResolveState(stateRelativePath);
         cancellationToken.ThrowIfCancellationRequested();
+        // A file with no bytes is never downloaded (GitHub refuses empty release assets): it is staged empty here.
+        if(file.Size==0)
+        {
+            if(file.Sha256!=EmptySha256) throw new InvalidDataException("Download integrity mismatch.");
+            var parent="";
+            var parts=stateRelativePath.Split('/');
+            for(var i=0;i<parts.Length-1;i++)
+            {
+                parent=parent.Length==0?parts[i]:parent+"/"+parts[i];
+                Directory.CreateDirectory(paths.ResolveState(parent));
+                paths.ResolveState(parent);
+            }
+            var empty=paths.ResolveState(stateRelativePath);
+            using(new FileStream(empty,FileMode.CreateNew,FileAccess.Write,FileShare.None)) { }
+            empty=paths.ResolveState(stateRelativePath);
+            if(!FileSnapshot.Capture(empty).Matches(file)) throw new InvalidDataException("Staged integrity mismatch.");
+            return empty;
+        }
         try
         {
             for(var redirects=0;;redirects++)
