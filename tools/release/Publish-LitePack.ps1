@@ -265,17 +265,56 @@ if ($Test) {
 
 Step 'Validating and staging the release'
 if (-not $DryRun) { Invoke-Checked 'git' @('-C', $root, 'push', '-q', $remoteName, "$($Commit):refs/heads/ariel/launcher-work") }
+# What players read on the release page: the owner's notes, how to get the update, and the one-time switch for players
+# still on the old CurseForge-profile launcher (it can't read a whole-pack release).
+$notesFile = Join-Path $work 'release-notes.md'
+$releaseNotes = @"
+$(if ($Notes) { $Notes } else { "Pack update $Version." })
+
+**Already using Wars & Zombies Sync?** Open it. It finds this update by itself (or press **Check now**), then press **Review changes** and **Approve & update**.
+
+**Still on the old launcher?** That's the window that says "Get your pack ready" and lists CurseForge profiles. It can't install this release. Download **WzSync.App.exe** below once, put it in a folder you can write to (Downloads or Desktop) and open it. It installs the whole pack in its own folder and keeps itself and the pack up to date from now on. Prefer CurseForge? The /client_pack zip has the same files.
+
+Pack release ${Version}: $($lite.files.Count) files, the same as the CurseForge pack. Launcher commit $Commit.
+"@
+[IO.File]::WriteAllText($notesFile, $releaseNotes, (New-Object Text.UTF8Encoding($false)))
 $stage = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'New-PackRelease.ps1'),
-    '-BuilderOutput', $dist, '-Tag', $Version, '-Commit', $Commit, '-Repository', $Repository)
-if ($Notes) { $stage += @('-Title', "Wars & Zombies Sync - $Version - $Notes") }
+    '-BuilderOutput', $dist, '-Tag', $Version, '-Commit', $Commit, '-Repository', $Repository, '-NotesFile', $notesFile)
+if ($Notes) { $stage += @('-Title', "Wars & Zombies - $Version - $Notes") }
 if ($DryRun) { $stage += '-DryRun' }
 try { Invoke-Checked 'powershell' $stage } finally { Undo-DryRunApprovals }
-if ($DryRun) { Write-Host ""; Write-Host "Dry run finished. Nothing was uploaded." -ForegroundColor Green; exit 0 }
+if ($DryRun) {
+    Write-Host ""; Write-Host "Release notes players would read:" -ForegroundColor Cyan; Write-Host $releaseNotes
+    Write-Host "A real run with -Publish also uploads the /client_pack zips (wz_zips.ps1 -Upload) and logs it in ProjectPrime docs/LOG.md."
+    Write-Host "Dry run finished. Nothing was uploaded." -ForegroundColor Green; exit 0
+}
 
 if ($Publish) {
     Step 'Publishing'
     Invoke-Checked 'gh' @('release', 'edit', $Version, '--repo', $Repository, '--draft=false', '--latest')
+    foreach ($asset in 'manifest-lite.json', 'WzSync.App.exe.sha256') {
+        $request = [Net.HttpWebRequest]::Create("https://github.com/$Repository/releases/latest/download/$asset")
+        $request.AllowAutoRedirect = $false; $request.Method = 'HEAD'
+        $response = $request.GetResponse(); $location = $response.Headers['Location']; $response.Close()
+        if ($location -notlike "*/releases/download/$Version/$asset") { throw "latest/$asset points to $location, not $Version." }
+        Write-Host "  latest/$asset -> $Version"
+    }
     Write-Host "Published $Version. Launchers pick it up the next time they check. To pull it back: gh release edit $Version --repo $Repository --draft=true" -ForegroundColor Green
+
+    Step 'Uploading the same pack as /client_pack zips (wz_zips.ps1 -Upload; old zips move to /mods_old_<date>/)'
+    Invoke-Checked 'powershell' @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PackRepo 'tools\wz_zips.ps1'), '-Repo', $PackRepo, '-Upload')
+
+    Step 'Logging it in ProjectPrime docs/LOG.md'
+    $clone = (& git -C $PackRepo rev-parse --show-toplevel).Trim()
+    Invoke-Checked 'git' @('-C', $clone, 'pull', '-q', '--ff-only', 'origin', 'projectprime')
+    $line = "- {0} - ArielMe_: pack release {1} published (owner said RELEASE: {2}). Launcher WzSync.App.exe + the whole pack ({3} files, same as the CurseForge pack): https://github.com/{4}/releases/tag/{1} . /client_pack zips updated with the same files. | Latest links resolve to {1}; zips uploaded." -f `
+        (Get-Date -Format 'dd.MM.yyyy'), $Version, $(if ($Notes) { $Notes } else { '-' }), $lite.files.Count, $Repository
+    [IO.File]::AppendAllText((Join-Path $PackRepo 'docs\LOG.md'), $line + "`n", (New-Object Text.UTF8Encoding($false)))
+    Invoke-Checked 'git' @('-C', $clone, 'add', '--', 'projectprime/docs/LOG.md')
+    Invoke-Checked 'git' @('-C', $clone, '-c', 'user.name=ArielMe1', 'commit', '-q', '-m', "LOG: pack release $Version (ArielMe_)", '--', 'projectprime/docs/LOG.md')
+    Invoke-Checked 'git' @('-C', $clone, 'push', '-q', 'origin', 'HEAD:projectprime')
+    $logged = (& git -C $clone rev-parse --short HEAD).Trim()
+    Write-Host "Logged: https://github.com/Flinterino/ClaudeCode/commit/$logged" -ForegroundColor Green
 } else {
     Write-Host "Draft $Version is ready. Publish it with: gh release edit $Version --repo $Repository --draft=false --latest" -ForegroundColor Green
 }

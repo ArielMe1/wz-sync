@@ -26,6 +26,8 @@ param(
     [string] $Commit = 'HEAD',
     [string] $Repository = 'Flinterino/wz-sync',
     [string] $Title = '',
+    # Release notes for players (Markdown file); a short technical line is used when empty.
+    [string] $NotesFile = '',
     [switch] $DryRun
 )
 
@@ -108,8 +110,9 @@ try {
     # command lines are limited. The draft stays unpublished until every file is there.
     $manifestFiles = @($files | Where-Object { $_.Name -like 'manifest-*' })
     $otherFiles = @($files | Where-Object { $_.Name -notlike 'manifest-*' })
+    $notesArgs = if ($NotesFile) { @('--notes-file', (Resolve-Path -LiteralPath $NotesFile).Path) } else { @('--notes', $notes) }
     Invoke-Native gh (@('release', 'create', $Tag, '--repo', $Repository, '--draft', '--target', $sha,
-        '--title', $Title, '--notes', $notes) + @($manifestFiles | ForEach-Object FullName)) | Out-Null
+        '--title', $Title) + $notesArgs + @($manifestFiles | ForEach-Object FullName)) | Out-Null
     for ($i = 0; $i -lt $otherFiles.Count; $i += 50) {
         Invoke-Native gh (@('release', 'upload', $Tag, '--repo', $Repository) +
             @($otherFiles[$i..([Math]::Min($i + 49, $otherFiles.Count - 1))] | ForEach-Object FullName)) | Out-Null
