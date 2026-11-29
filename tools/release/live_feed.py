@@ -6,7 +6,8 @@ paths. To make sure players end up with the same jars as the one modpack:
   * every jar of the pack is in the feed's files (so a mod added to the pack is never missed, whatever its source),
   * every jar that is no longer in the pack but once shipped is managed without a file, so old versions get removed:
     the previous feed's managed paths, the jar names in tools/release/retired-jars.txt, and any --retire names,
-  * a file the previous feed already shipped with the same bytes keeps its exact row,
+  * a file the previous feed already shipped with the same bytes from the same kind of source keeps its exact row
+    (a mod whose author blocks other launchers on CurseForge moves to the same file on Modrinth),
   * configs are not managed, so players keep their own settings.
 
 Input is a whole-pack bundle from Publish-LitePack.ps1 (builder + own_jars.py); its own jars are re-hosted on the new
@@ -55,7 +56,7 @@ def main(argv=None):
     files = []
     for row in sorted(current, key=lambda r: r['path']):
         keep = shipped.get(row['path'])
-        row = dict(keep) if keep and keep['sha256'] == row['sha256'] else dict(row)
+        row = dict(keep) if keep and keep['sha256'] == row['sha256'] and keep['source'] == row['source'] else dict(row)
         if row['source'] == 'github':
             asset = row['sha256'] + PurePosixPath(row['path']).suffix
             row['url'] = f'https://github.com/{args.repository}/releases/download/{args.version}/{asset}'
