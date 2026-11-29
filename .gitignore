@@ -4,3 +4,4 @@
 TestResults/
 scratch/
 .superpowers/
+__pycache__/
