@@ -64,4 +64,17 @@ Keep `.wzsync` intact while an operation or recovery is pending. Backups are loc
 
 WPF tests cover the setup, change review, cancel, apply, and restore paths with a temporary profile. The Play handoff uses written CurseForge instructions. Release packaging, signing, and a game join with a real profile require separate verification.
 
+## Code signing policy
+
+The project has applied to the SignPath Foundation's free code signing program for open source. Once it's approved, Windows releases carry: Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org). Until then the launcher is unsigned; check its SHA-256 as described above.
+
+- Only `WzSync.App.exe` from the release workflow of this repository is signed. The workflow builds it twice from the tagged source and the two builds must be identical.
+- Committers and reviewers: [ArielMe1](https://github.com/ArielMe1) (project owner) and [Flinterino](https://github.com/Flinterino) (repository owner). Changes from anyone else are reviewed by one of them.
+- Approvers: [ArielMe1](https://github.com/ArielMe1). Every signing request is approved by hand.
+- Team members use multi-factor authentication for GitHub and SignPath.
+
+## Privacy
+
+This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. It only downloads the release files from GitHub when it checks for updates, the pack files the user approves (from GitHub, CurseForge's CDN or Modrinth's CDN) and, when it installs the game on its own, NeoForge's official installer. It sends no telemetry and has no accounts.
+
 MIT licensed.
