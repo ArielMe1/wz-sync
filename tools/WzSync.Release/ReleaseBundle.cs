@@ -69,6 +69,12 @@ internal static class ReleaseBundle
         ("mods/seasonalfoliage-0.9.1.jar", "6078287642b85c122fe247be784e0bf4e57f43178a936b01a0ebb3c1f6a3b39f") => true,
         ("mods/opacnationsandwarfare-0.2.7-test.jar", "c43299d3f3d35706f20bbe971fdc6915ceff8e6c5e10cbe2fa3b25f267ef4f34") => true,
         ("mods/seasonalfoliage-0.9.4.jar", "f25e79316d12055ee2ecf614fddde180c59a89c67dbea31ec8ef5cc70d6827e0") => true,
+        // Owner, 29.11.2026: the team's own custom builds with no public source.
+        ("mods/Analog-Audio-0.1.5-hotfix.1.jar", "effc623ad0b3e332bb29252f5c41f767cb194a47ce5ae195d186f442124807a3") => true,
+        ("mods/create_kaboom-1.21.1-1.0.2-EA.jar", "342be2e2ee64aa3afe901829f72ba100ae4b70ee65499b0073631f7d02c9c42e") => true,
+        ("mods/create_radar-5.0.4.1-1.21.1.jar", "492852c0e677c81560fce8a6e15bcad5dcfd9aa36bb267bdbddc7d4a6c665ea9") => true,
+        ("mods/createinteroperable-0.1.410-experimental.jar", "1c22f2a79c6b1b62df606d1ac1854b3f6f3953380fd9e155eab42405971af4ee") => true,
+        ("mods/pointblank-world-impact-1.1.0.jar", "f484e45eb1652fc02e79059026a56c5f7f03b3a0a0c3dc65bccbb324607cc869") => true,
         _ => false
     };
 
