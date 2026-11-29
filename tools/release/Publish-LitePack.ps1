@@ -90,6 +90,36 @@ if (-not $Version) {
 }
 Write-Host "Release: $Version"
 
+# An official release must match what the live server runs, or players who update can't join. Read-only checks:
+# the pack pipeline's plan (any "Server" row = the server still has other jars) and the instance join check.
+if (-not $Test) {
+    Step 'Checking that the live server and the Lite instance match the pack'
+    $problems = @()
+    $ErrorActionPreference = 'Continue'
+    $planOut = @(& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PackRepo 'tools\wz_pack.ps1') -Repo $PackRepo *>&1 | ForEach-Object { "$_" })
+    $planExit = $LASTEXITCODE
+    $check = Join-Path $env:USERPROFILE 'check_wz_instance.ps1'
+    $checkOut = if (Test-Path -LiteralPath $check) { @(& powershell -NoProfile -ExecutionPolicy Bypass -File $check $Instance *>&1 | ForEach-Object { "$_" }) } else { @() }
+    $checkExit = $LASTEXITCODE
+    $ErrorActionPreference = 'Stop'
+    if ($planExit -ne 0) { $problems += "wz_pack.ps1 (plan) failed: $(($planOut | Select-Object -Last 3) -join ' ')" }
+    $problems += @($planOut | Where-Object { $_ -match '^Server\s+\S' } | ForEach-Object { "server differs: $($_.Trim())" })
+    $problems += @($planOut | Where-Object { $_ -match 'DUPLICATE in' } | ForEach-Object { $_.Trim() })
+    if (-not (Test-Path -LiteralPath $check)) { $problems += "$check is missing, so the instance can't be checked against the server." }
+    elseif ($checkExit -ne 0 -or ($checkOut -match 'MISMATCH|DUPLICATE')) {
+        $problems += @($checkOut | Where-Object { $_ -match 'MISMATCH|DUPLICATE' } | ForEach-Object { "instance: $($_.Trim())" })
+        if (-not ($checkOut -match 'MISMATCH|DUPLICATE')) { $problems += "check_wz_instance.ps1 failed: $(($checkOut | Select-Object -Last 2) -join ' ')" }
+    }
+    if ($problems) {
+        Write-Host "The server or the Lite instance doesn't match the pack yet:" -ForegroundColor Yellow
+        $problems | ForEach-Object { Write-Host "  $_" -ForegroundColor Yellow }
+        Write-Host "Sync first: in D:\Github PR\ClaudeCode\projectprime run tools\wz_pack.ps1 -Apply -Log ""...""; the server then needs a restart"
+        Write-Host "(only with the owner's OK and no players online). Then RELEASE again."
+        if (-not $DryRun) { exit 1 }
+        Write-Warning 'Dry run: continuing so you can see the release, but a real RELEASE stops here.'
+    } else { Write-Host 'Server, Lite instance and pack match.' -ForegroundColor Green }
+}
+
 $work = Join-Path ([IO.Path]::GetTempPath()) ("wz-lite-release-" + $Version)
 if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force }
 New-Item -ItemType Directory $work | Out-Null
