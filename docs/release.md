@@ -54,7 +54,7 @@ The Windows job runs the tests, publishes twice from separate fresh snapshots of
 
 The read-only build job passes the launcher to a separate draft job with scoped repository content access. That job verifies both the executable and its checksum against the build output. It verifies the tagged source and both pack manifests, and rechecks every referenced owned asset without executing it.
 
-Once SignPath Foundation approves the project, a `sign` job between the two sends the verified build to SignPath, waits for a manual approval, and the draft gets the signed exe instead. It is off until the repository variable `SIGNPATH_ORGANIZATION_ID` is set. See [signing.md](signing.md).
+Once SignPath Foundation approves the project, a `sign` job between the two gets a signed exe, and the draft gets that instead. It reuses the latest release's signed exe when the build is the same, and otherwise sends the verified build to SignPath and waits for a manual approval. It is off until the repository variable `SIGNPATH_ORGANIZATION_ID` is set. See [signing.md](signing.md).
 
 To run the same packaging smoke check locally on Windows, use a new output directory. The script builds the checked-out Git commit. [Microsoft single-file deployment documentation](https://learn.microsoft.com/en-us/dotnet/core/deploying/single-file/)
 

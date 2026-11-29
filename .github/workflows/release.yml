@@ -43,8 +43,8 @@ jobs:
           path: ${{ runner.temp }}/wz-launcher/WzSync.App.exe
           if-no-files-found: error
 
-  # Switched off until the repository variable SIGNPATH_ORGANIZATION_ID is set (docs/signing.md). Every request waits
-  # for a manual approval in SignPath.
+  # Switched off until the repository variable SIGNPATH_ORGANIZATION_ID is set (docs/signing.md). Every SignPath request
+  # waits for a manual approval.
   sign:
     if: github.repository == 'Flinterino/wz-sync' && vars.SIGNPATH_ORGANIZATION_ID != ''
     needs: build
@@ -56,7 +56,39 @@ jobs:
     outputs:
       sha256: ${{ steps.verify.outputs.sha256 }}
     steps:
-      - uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3.2
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: verified-launcher
+          path: ${{ runner.temp }}/wz-launcher
+      # A new signature gives a new SHA-256, which every launcher offers as an update. When this build is the latest
+      # release's launcher without its signature, that signed exe is attached again: no request, no approval.
+      - id: reuse
+        name: Reuse the latest release's signed launcher if it is this build
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $latest = Join-Path $env:RUNNER_TEMP 'wz-latest'
+          try {
+            gh release download --repo Flinterino/wz-sync --pattern WzSync.App.exe --dir $latest
+            if ($LASTEXITCODE -ne 0) { throw 'the latest release has no launcher to reuse.' }
+            $exe = Join-Path $latest 'WzSync.App.exe'
+            python -B tools/release/attach_draft.py --signed-copy (Join-Path $env:RUNNER_TEMP 'wz-launcher/WzSync.App.exe') $exe
+            if ($LASTEXITCODE -ne 0) { throw 'the latest release has a different launcher build.' }
+            ./tools/release/Test-SignedLauncher.ps1 -Path $exe
+            $signed = [IO.Directory]::CreateDirectory((Join-Path $env:RUNNER_TEMP 'wz-signed')).FullName
+            Move-Item -LiteralPath $exe -Destination $signed
+            [IO.File]::AppendAllText($env:GITHUB_OUTPUT, 'reused=true' + [char]10)
+            Write-Host 'Reusing the signed launcher of the latest release: same build, no signing request.'
+          } catch {
+            Write-Host "Sending a signing request to SignPath: $($_.Exception.Message)"
+          }
+          exit 0
+      - if: steps.reuse.outputs.reused != 'true'
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3.2
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
           organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
@@ -76,15 +108,11 @@ jobs:
             throw 'SignPath must return just WzSync.App.exe.'
           }
           $exe = $files[0].FullName
-          $signature = Get-AuthenticodeSignature -LiteralPath $exe
-          if ($signature.Status -ne 'Valid') { throw "Signature status $($signature.Status): $($signature.StatusMessage)" }
-          $signer = $signature.SignerCertificate.GetNameInfo([Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false)
-          if ($signer -cne 'SignPath Foundation') { throw "Unexpected signer: $($signature.SignerCertificate.Subject)" }
-          if (-not $signature.TimeStamperCertificate) { throw 'The signature has no timestamp.' }
+          ./tools/release/Test-SignedLauncher.ps1 -Path $exe
           $sha = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant()
           [IO.File]::WriteAllBytes("$exe.sha256", [Text.Encoding]::ASCII.GetBytes("$sha  WzSync.App.exe" + [char]10))
           [IO.File]::AppendAllText($env:GITHUB_OUTPUT, "sha256=$sha" + [char]10)
-          Write-Host "Signed by $($signature.SignerCertificate.Subject); signed file SHA-256: $sha"
+          Write-Host "Signed file SHA-256: $sha"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: signed-launcher
