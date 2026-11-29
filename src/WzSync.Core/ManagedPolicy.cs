@@ -43,9 +43,12 @@ public static class ManagedPolicy
     private static readonly string[] ProgramExtensions =
         [".exe", ".dll", ".com", ".bat", ".cmd", ".ps1", ".vbs", ".vbe", ".jse", ".wsf", ".wsh", ".scr", ".msi", ".msp", ".lnk", ".cpl", ".hta", ".msc", ".sys", ".pif", ".reg"];
 
+    // The pack's default server list (DefaultOptions copies it into a new game folder once): only the W&Z server.
+    private const string DefaultServerList = "config/defaultoptions/servers.dat";
+
     public static bool IsExcluded(string path) =>
-        ExcludedFolders.Any(folder => path.StartsWith(folder, StringComparison.OrdinalIgnoreCase)) ||
-        PrivateNames.Contains(path[(path.LastIndexOf('/') + 1)..], StringComparer.OrdinalIgnoreCase) || BackupName.IsMatch(path);
+        ExcludedFolders.Any(folder => path.StartsWith(folder, StringComparison.OrdinalIgnoreCase)) || BackupName.IsMatch(path) ||
+        path != DefaultServerList && PrivateNames.Contains(path[(path.LastIndexOf('/') + 1)..], StringComparer.OrdinalIgnoreCase);
 
     /// <summary>A release asset is named SHA-256 + this: the file's extension when it's plain letters, digits, _ or -, else nothing.</summary>
     public static string AssetExtension(string path)

@@ -12,7 +12,8 @@ public sealed class PolicyTests
     [InlineData("mods/CON.jar")]
     [InlineData("mods/a. ")]
     [InlineData("mods/sub/a.jar")]
-    [InlineData("config/defaultoptions/servers.dat")]
+    [InlineData("config/servers.dat")]
+    [InlineData("config/defaultoptions/extra/servers.dat")]
     [InlineData("servers.dat")]
     [InlineData("config/usercache.json")]
     [InlineData("config/livinghorizon/impostors/a.png")]
@@ -38,6 +39,7 @@ public sealed class PolicyTests
     [InlineData("config/DistantHorizons.toml")]
     [InlineData("config/defaultoptions/options.txt")]
     [InlineData("config/defaultoptions/keybindings.txt")]
+    [InlineData("config/defaultoptions/servers.dat")]   // the pack's default server list, fresh install only
     [InlineData("config/burnt/mappings/Burnt Block Mappings 1.21/.burnt_seed")]
     [InlineData("config/create-client.toml_backup1")]
     [InlineData("kubejs/startup_scripts/items.js")]

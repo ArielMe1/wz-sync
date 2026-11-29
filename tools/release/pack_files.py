@@ -113,7 +113,8 @@ def main(argv=None):
     for rel, file in select(args.instance, args.repo_overrides).items():
         name = rel.rsplit('/', 1)[-1]
         ext = name[name.rfind('.'):].lower() if '.' in name else ''
-        if name.casefold() in PRIVATE or (ext in PROGRAMS and rel not in pinned):
+        private = name.casefold() in PRIVATE and rel != 'config/defaultoptions/servers.dat'   # the pack's default server list
+        if private or (ext in PROGRAMS and rel not in pinned):
             refused.append(rel)
             continue
         data = file.read_bytes()
