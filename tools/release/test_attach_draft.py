@@ -5,8 +5,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from attach_draft import (Asset, Draft, GitHub, ReleaseError, attach, launcher_inputs, signing_fields,
-                          verify_signed_copy)
+from attach_draft import (Asset, Draft, GitHub, ReleaseError, attach, launcher_inputs, signed_copy_main,
+                          signing_fields, verify_signed_copy)
 
 
 TAG = "2026.11.18-fixture"
@@ -257,6 +257,18 @@ class SignedDraftTests(unittest.TestCase):
                 unsigned.write_bytes(synthetic_pe(wide))
                 signed.write_bytes(authenticode(synthetic_pe(wide)))
                 verify_signed_copy(unsigned, signed)
+
+    def test_reuse_check_answers_with_an_exit_code(self):
+        unsigned = self.root / "unsigned.exe"
+        unsigned.write_bytes(UNSIGNED_PE)
+        same, other = self.root / "same.exe", self.root / "other.exe"
+        same.write_bytes(SIGNED_PE)
+        other.write_bytes(authenticode(synthetic_pe(body=b"a different launcher build")))
+        with patch("sys.stderr"):
+            self.assertEqual(signed_copy_main(unsigned, same), 0)
+            self.assertEqual(signed_copy_main(unsigned, other), 1)
+            self.assertEqual(signed_copy_main(unsigned, unsigned), 1)
+            self.assertEqual(signed_copy_main(unsigned, self.root / "missing.exe"), 1)
 
     def test_the_signing_switch_alone_picks_the_signed_inputs(self):
         env = {"LAUNCHER_DIRECTORY": "unsigned", "EXPECTED_EXE_SHA256": "a" * 64,

@@ -297,5 +297,17 @@ def main():
     return 1
 
 
+def signed_copy_main(unsigned, signed):
+    """For the sign job: exit code 0 when signed is the unsigned build plus one Authenticode signature."""
+    try:
+        verify_signed_copy(Path(unsigned), Path(signed))
+        return 0
+    except (ReleaseError, OSError) as error:
+        print(error, file=sys.stderr)
+        return 1
+
+
 if __name__ == "__main__":
+    if len(sys.argv) == 4 and sys.argv[1] == "--signed-copy":
+        sys.exit(signed_copy_main(sys.argv[2], sys.argv[3]))
     sys.exit(main())
