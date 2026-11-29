@@ -14,11 +14,11 @@ public sealed class ReleaseBundleTests : IDisposable
     private readonly string root = Directory.CreateTempSubdirectory("wz-sync-release-fixture-").FullName;
 
     [Fact]
-    public void Accepts_both_manifests_with_one_shared_owned_file_and_no_third_party_payload()
+    public void Accepts_the_lite_manifest_with_one_owned_file_and_no_third_party_payload()
     {
         Fixture();
         Assert.Equal(1, ReleaseBundle.Validate(root, Tag));
-        Assert.Equal(5, Directory.GetFileSystemEntries(root).Length);
+        Assert.Equal(3, Directory.GetFileSystemEntries(root).Length);
     }
 
     [Theory]
@@ -29,7 +29,6 @@ public sealed class ReleaseBundleTests : IDisposable
         var name = OwnedHash + ".jar";
         var owned = $$"""{"path":"{{path}}","sha256":"{{OwnedHash}}","size":{{OwnedBytes.Length}},"source":"github","url":"https://github.com/Flinterino/wz-sync/releases/download/{{Tag}}/{{name}}","page":null,"availability":"download","reason":null}""";
         var full = ManifestTests.Json(owned);
-        WriteManifest("full", full);
         WriteManifest("lite", full.Replace("\"full\"", "\"lite\""));
         File.WriteAllBytes(Path.Combine(root, name), OwnedBytes);
         if (accepted) Assert.Equal(1, ReleaseBundle.Validate(root, Tag));
@@ -65,6 +64,7 @@ public sealed class ReleaseBundleTests : IDisposable
     [InlineData("size")]
     [InlineData("hash")]
     [InlineData("sidecar")]
+    [InlineData("full")]
     [InlineData("version")]
     [InlineData("pack")]
     [InlineData("path")]
@@ -80,7 +80,8 @@ public sealed class ReleaseBundleTests : IDisposable
             case "extra": File.WriteAllText(Path.Combine(root, "unexpected.jar"), "fixture"); break;
             case "size": File.AppendAllText(Path.Combine(root, OwnedName), "more"); break;
             case "hash": File.WriteAllBytes(Path.Combine(root, OwnedName), new byte[OwnedBytes.Length]); break;
-            case "sidecar": File.AppendAllText(Path.Combine(root, "manifest-full.json.sha256"), "bad"); break;
+            case "sidecar": File.AppendAllText(Path.Combine(root, "manifest-lite.json.sha256"), "bad"); break;
+            case "full": WriteManifest("full", File.ReadAllText(Path.Combine(root, "manifest-lite.json")).Replace("\"lite\"", "\"full\"")); break;
             case "version": ChangeLite(Tag, "v-wrong"); break;
             case "pack": ChangeLite("\"lite\"", "\"full\""); break;
             case "path": ChangeLite("config/sodium-options.json", "mods/../other.json"); break;
@@ -109,7 +110,6 @@ public sealed class ReleaseBundleTests : IDisposable
         const string empty = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
         var row = $$"""{"path":"config/catalogue_favourites.txt","sha256":"{{empty}}","size":0,"source":"github","url":"https://github.com/Flinterino/wz-sync/releases/download/{{Tag}}/{{empty}}.txt","page":null,"availability":"download","reason":null}""";
         var full = ManifestTests.Json(row, "\"config/\"");
-        WriteManifest("full", full);
         WriteManifest("lite", full.Replace("\"full\"", "\"lite\""));
         Assert.Equal(0, ReleaseBundle.Validate(root, Tag));
     }
@@ -120,7 +120,6 @@ public sealed class ReleaseBundleTests : IDisposable
         var owned = $$"""{"path":"config/sodium-options.json","sha256":"{{OwnedHash}}","size":{{OwnedBytes.Length}},"source":"github","url":"https://github.com/Flinterino/wz-sync/releases/download/{{Tag}}/{{OwnedName}}","page":null,"availability":"download","reason":null}""";
         var external = $$"""{"path":"mods/fixture-cdn.jar","sha256":"{{ManifestTests.Hash}}","size":100,"source":"modrinth","url":"https://cdn.modrinth.com/example","page":null,"availability":"download","reason":null}""";
         var full = ManifestTests.Json(owned + "," + external, "\"mods/\",\"config/sodium-options.json\"");
-        WriteManifest("full", full);
         WriteManifest("lite", full.Replace("\"full\"", "\"lite\""));
         File.WriteAllBytes(Path.Combine(root, OwnedName), OwnedBytes);
     }

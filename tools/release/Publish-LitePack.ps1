@@ -32,7 +32,8 @@ param(
     [string] $PackRepo = '',
     [string] $Instance = (Join-Path $env:USERPROFILE 'curseforge\minecraft\Instances\Wars & Zombies ULTIMATE (FPS)'),
     # Extra CurseForge instances whose data and jars may be read when LITE lags pack.lock (read-only).
-    [string[]] $AlsoInstance = @((Join-Path $env:USERPROFILE 'curseforge\minecraft\Instances\Template Server')),
+    # Lite is the only pack, so by default nothing is read from the Full (Template Server) instance.
+    [string[]] $AlsoInstance = @(),
     [string] $Version = '',
     [string] $Notes = '',
     [string] $Commit = '',
@@ -178,6 +179,11 @@ try {
     Get-Content -LiteralPath (Join-Path $work 'build-report.json') -TotalCount 3 | Write-Host -ForegroundColor Yellow
     throw
 } finally { Pop-Location }
+# One modpack (owner, 29.11.2026: "we are only using the lite modpack"): the builder still writes a Full manifest; it never ships.
+foreach ($name in 'manifest-full.json', 'manifest-full.json.sha256') {
+    $path = Join-Path $dist $name
+    if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path }
+}
 
 Step 'Hosting the team''s own jars on the release'
 $approvedList = Join-Path $root 'tools\WzSync.Release\approved-jars.tsv'
@@ -255,8 +261,7 @@ if ($Test) {
     Step 'Validating the release'
     $stage = Join-Path $work 'stage'
     New-Item -ItemType Directory $stage | Out-Null
-    Copy-Item -LiteralPath (Join-Path $dist 'manifest-full.json'), (Join-Path $dist 'manifest-full.json.sha256'),
-        (Join-Path $dist 'manifest-lite.json'), (Join-Path $dist 'manifest-lite.json.sha256') -Destination $stage
+    Copy-Item -LiteralPath (Join-Path $dist 'manifest-lite.json'), (Join-Path $dist 'manifest-lite.json.sha256') -Destination $stage
     Get-ChildItem -LiteralPath (Join-Path $dist "sync-assets\$Version") -File | Copy-Item -Destination $stage
     Invoke-Checked 'dotnet' @('run', '--project', (Join-Path $root 'tools\WzSync.Release'), '--configuration', 'Release', '--',
         $stage, $Version, '--repository', $Repository)

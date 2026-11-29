@@ -18,10 +18,13 @@ internal static class ReleaseBundle
             inventory.Add(name, path);
         }
 
+        // One modpack (owner, 29.11.2026): releases ship Lite only, and a Full manifest is refused outright.
+        if (inventory.ContainsKey("manifest-full.json") || inventory.ContainsKey("manifest-full.json.sha256"))
+            throw new InvalidDataException("Releases ship the Lite pack only: remove manifest-full.json and its checksum.");
         var owned = new Dictionary<string, FileSnapshot>(StringComparer.Ordinal);
-        foreach (var pack in new[] { PackChoice.Full, PackChoice.Lite })
+        foreach (var pack in new[] { PackChoice.Lite })
         {
-            var name = pack == PackChoice.Full ? "manifest-full.json" : "manifest-lite.json";
+            const string name = "manifest-lite.json";
             var manifest = ReleaseManifestClient.VerifyManifest(
                 ReadSmallFile(Take(inventory, name), ManifestParser.MaximumBytes),
                 ReadSmallFile(Take(inventory, name + ".sha256"), ReleaseManifestClient.MaximumChecksumBytes),

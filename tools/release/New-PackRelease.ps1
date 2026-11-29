@@ -3,10 +3,10 @@
 Stages a pack release in one command: validate the bundle, create the draft, push the tag, wait for the exe.
 
 .DESCRIPTION
-Takes the output folder of the pack builder run with --manifest (manifest-full.json, manifest-lite.json,
-their .sha256 files and sync-assets/<version>/), and:
+Takes the output folder of the pack builder run with --manifest (manifest-lite.json, its .sha256 file and
+sync-assets/<version>/; a manifest-full.json there is ignored), and:
 
-  1. reads the release tag from the manifests (both must agree),
+  1. reads the release tag from the Lite manifest (one modpack: releases ship Lite only),
   2. checks that the tag and release don't exist yet and that the launcher commit is on GitHub,
   3. copies the bundle into a flat folder and runs the unchanged offline validator (tools/WzSync.Release),
   4. creates a GitHub draft with exactly those files,
@@ -32,7 +32,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$manifests = 'manifest-full.json', 'manifest-full.json.sha256', 'manifest-lite.json', 'manifest-lite.json.sha256'
+# One modpack (owner, 29.11.2026): only the Lite manifest ships; a Full one in the builder output is left behind.
+$manifests = 'manifest-lite.json', 'manifest-lite.json.sha256'
 $root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).Path
 
 function Invoke-Native([string] $File, [string[]] $Arguments) {
@@ -53,10 +54,9 @@ $source = (Resolve-Path -LiteralPath $BuilderOutput).Path
 foreach ($name in $manifests) {
     if (-not (Test-Path -LiteralPath (Join-Path $source $name) -PathType Leaf)) { throw "The builder output is missing $name." }
 }
-$versions = @('full', 'lite' | ForEach-Object {
+$versions = @('lite' | ForEach-Object {
     (Get-Content -LiteralPath (Join-Path $source "manifest-$_.json") -Raw -Encoding UTF8 | ConvertFrom-Json).version
 })
-if ($versions[0] -cne $versions[1]) { throw "The Full and Lite manifests disagree on the version: $($versions -join ' vs ')." }
 if (-not $Tag) { $Tag = $versions[0] }
 if ($Tag -cne $versions[0]) { throw "The tag $Tag doesn't match the manifest version $($versions[0])." }
 if ($Tag -notmatch '\A[A-Za-z0-9][A-Za-z0-9._-]{0,99}\z' -or $Tag.EndsWith('.')) { throw "Invalid release tag $Tag." }

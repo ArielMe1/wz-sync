@@ -14,9 +14,8 @@ import tempfile
 
 REPOSITORY = "Flinterino/wz-sync"
 API_PREFIX = f"repos/{REPOSITORY}"
-MANIFESTS = frozenset(
-    f"manifest-{pack}.json{suffix}" for pack in ("full", "lite") for suffix in ("", ".sha256")
-)
+# One modpack (owner, 29.11.2026): releases carry the Lite manifest only; a manifest-full asset is an unknown file here.
+MANIFESTS = frozenset(("manifest-lite.json", "manifest-lite.json.sha256"))
 EXE = "WzSync.App.exe"
 CHECKSUM = EXE + ".sha256"
 OUTPUTS = (EXE, CHECKSUM)
@@ -59,7 +58,7 @@ def asset_inventory(draft):
         assets[name] = asset
         ids.add(asset.id)
     if not MANIFESTS.issubset(assets):
-        raise ReleaseError("The draft must already contain both manifest/checksum pairs.")
+        raise ReleaseError("The draft must already contain the Lite manifest and its checksum.")
     return assets
 
 

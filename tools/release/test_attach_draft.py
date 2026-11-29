@@ -13,8 +13,6 @@ COMMIT = "a" * 40
 EXE = "WzSync.App.exe"
 SIDECAR = EXE + ".sha256"
 MANIFESTS = (
-    "manifest-full.json",
-    "manifest-full.json.sha256",
     "manifest-lite.json",
     "manifest-lite.json.sha256",
 )
@@ -131,6 +129,13 @@ class DraftTests(unittest.TestCase):
 
     def test_checks_asset_names_before_downloading(self):
         self.github.assets.append(Asset(51, "../other.zip", 12))
+        with self.assertRaises(ReleaseError):
+            self.run_attach()
+        self.assertEqual(self.github.downloaded, [])
+
+    def test_a_full_manifest_in_the_draft_is_refused(self):
+        # One modpack: releases carry the Lite manifest only.
+        self.github.assets.append(Asset(52, "manifest-full.json", 12))
         with self.assertRaises(ReleaseError):
             self.run_attach()
         self.assertEqual(self.github.downloaded, [])

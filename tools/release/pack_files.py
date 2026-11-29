@@ -149,7 +149,7 @@ def main(argv=None):
             shutil.copyfile(file, assets / asset)
 
     paths = {row['path'] for row in rows}
-    for pack in ('full', 'lite'):
+    for pack in ('lite',):   # one modpack: releases ship Lite only
         name = f'manifest-{pack}.json'
         manifest = json.loads((args.dist / name).read_text(encoding='utf-8-sig'))
         # The builder's own config rows are replaced by the export; mods stay as the builder and own_jars.py made them.

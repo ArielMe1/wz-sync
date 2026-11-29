@@ -4,8 +4,8 @@ The tag workflow packages the Windows x64 app and appends its executable and che
 
 ## Stage the approved draft input
 
-1. Use the final Full and Lite outputs from the approved pack builder run with `--manifest`. Keep `manifest-full.json`, `manifest-lite.json`, their `.sha256` files, and the flat contents of `sync-assets/<version>/` together in one directory. Verify distribution permission for every owned asset before staging. The owned-asset validator accepts managed configs and approved `mods/wz_*.jar` rows. Third-party files served by CurseForge or Modrinth are represented by manifest URLs only.
-2. Validate the flat bundle with the pinned .NET 10 SDK. The planned tag must exactly equal the version inside both manifests.
+1. There is one modpack (owner, 29.11.2026): releases ship the Lite pack only. Use the Lite output of the approved pack builder run with `--manifest`. Keep `manifest-lite.json`, its `.sha256` file, and the flat contents of `sync-assets/<version>/` together in one directory. The validator refuses a `manifest-full.json`. Verify distribution permission for every owned asset before staging. The owned-asset validator accepts managed configs and approved `mods/wz_*.jar` rows. Third-party files served by CurseForge or Modrinth are represented by manifest URLs only.
+2. Validate the flat bundle with the pinned .NET 10 SDK. The planned tag must exactly equal the version inside the Lite manifest.
 
    ```powershell
    dotnet run --project tools/WzSync.Release --configuration Release -- 'PATH_TO_APPROVED_BUNDLE' 'TAG_FROM_MANIFEST'
@@ -17,7 +17,7 @@ The tag workflow packages the Windows x64 app and appends its executable and che
 
 ## One command: stage, tag and wait
 
-`tools/release/New-PackRelease.ps1` does steps 2–4 in one run. Point it at the pack builder's `--manifest` output folder, the one that holds the manifests and `sync-assets/<version>/`. It reads the tag from the manifests, and stops if the Full and Lite versions disagree.
+`tools/release/New-PackRelease.ps1` does steps 2–4 in one run. Point it at the pack builder's `--manifest` output folder, the one that holds the manifests and `sync-assets/<version>/`. It reads the tag from the Lite manifest and leaves any Full manifest behind.
 
 Before it changes anything, it checks three things: the tag and release don't exist yet, the launcher commit is on GitHub, and the files pass the unchanged offline validator in a flat copy of the bundle. It then creates the draft with exactly those files and pushes the tag. Last, it waits for the release workflow and prints the draft's asset list. It never publishes.
 
@@ -42,7 +42,7 @@ It runs these steps:
 
 1. Builds the Lite zip from the lock with `tools\wz_zips.ps1`, without uploading it.
 2. Looks up every jar on Modrinth by exact SHA-1.
-3. Runs `build_pack.py --manifest --single-pack`, so both manifests list the whole pack and the launcher can install from scratch. Mods whose authors block other launchers on CurseForge come from the same file on Modrinth, and only when the hash and size match exactly.
+3. Runs `build_pack.py --manifest --single-pack`, so the Lite manifest lists the whole pack and the launcher can install from scratch (the builder's Full manifest is dropped). Mods whose authors block other launchers on CurseForge come from the same file on Modrinth, and only when the hash and size match exactly.
 4. **Stops if any file would still be a manual download,** listing each one.
 5. Hands the bundle to `New-PackRelease.ps1`. That runs the unchanged validator, creates the draft and pushes the tag, and the release workflow attaches the launcher.
 

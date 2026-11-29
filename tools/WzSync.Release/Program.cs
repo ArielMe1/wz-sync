@@ -17,7 +17,7 @@ if (channel == null || args is not [var directory, var tag, ..])
 try
 {
     var count = ReleaseBundle.Validate(directory, tag, channel);
-    Console.WriteLine($"Validated both manifest/checksum pairs and {count} owned assets.");
+    Console.WriteLine($"Validated the Lite manifest/checksum pair and {count} owned assets.");
     return 0;
 }
 catch (InvalidDataException ex)

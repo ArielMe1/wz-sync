@@ -77,7 +77,7 @@ def main(argv=None):
     own, new, from_modrinth, from_curseforge = {}, [], set(), set()
     on_modrinth = modrinth_files(args.modrinth_metadata)
     on_curseforge = curseforge_files(args.metadata)
-    for pack in ('full', 'lite'):
+    for pack in ('lite',):   # one modpack: releases ship Lite only
         name = f'manifest-{pack}.json'
         manifest = json.loads((args.dist / name).read_text(encoding='utf-8-sig'))
         for row in manifest['files']:
