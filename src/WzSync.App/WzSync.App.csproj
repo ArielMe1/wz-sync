@@ -5,6 +5,11 @@
     <UseWPF>true</UseWPF>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <!-- SignPath checks these on the signed exe: keep them equal to .signpath/artifact-configuration.xml
+         (tools/release/test_signing_config.py). One version for product, file and assembly, with no +commit suffix. -->
+    <Product>Wars &amp; Zombies Sync</Product>
+    <Version>1.0.0.0</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="Standalone/lite-import.json" LogicalName="WzStandalone.lite-import.json" />

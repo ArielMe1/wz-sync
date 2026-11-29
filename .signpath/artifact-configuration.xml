@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SignPath artifact configuration for the official launcher (docs/signing.md).
+  The release workflow submits a GitHub artifact: a zip that holds only WzSync.App.exe.
+  The metadata restrictions must equal src/WzSync.App/WzSync.App.csproj; tools/release/test_signing_config.py checks it.
+-->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <zip-file>
+    <pe-file path="WzSync.App.exe" product-name="Wars &amp; Zombies Sync" product-version="1.0.0.0" file-version="1.0.0.0">
+      <authenticode-sign hash-algorithm="sha256" description="Wars &amp; Zombies Sync" description-url="https://github.com/Flinterino/wz-sync" />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>
