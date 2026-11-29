@@ -67,7 +67,12 @@ See the [Core caller contract](docs/core-api.md) for planning, explicit approval
 
 ## File and network policy
 
-The client contains a fixed allow-list of top-level mod files and individual pack configs. A downloaded manifest can only narrow it. Personal options, worlds, shaders, resource packs, maps and scripts are outside synchronization scope. The caller chooses the profile and explicitly approves a complete plan before applying it. Internal staging, journals, backups and local logs live in the selected profile's `.wzsync` directory.
+The client contains a fixed policy that matches the owner's CurseForge export (owner, 29.11.2026). A downloaded manifest can only narrow it.
+- **Owned folders:** `mods/`, `config/` and `kubejs/` can be managed whole. An update replaces their files and removes ones the pack no longer has.
+- **Listed files only:** `resourcepacks/`, `shaderpacks/`, `datapacks/`, `.analoglib/` and `vista_ffmpeg_bin/` take exact files only, so a player's own packs and shaders are never touched. The same goes for the single files `options.txt`, `vista_ffmpeg_sources.json` and `diorama/config.json`.
+- **Fresh install only:** `options.txt` and `config/defaultoptions/` come with a fresh install. An update never replaces or removes a player's own copy, so keybinds and video settings stay.
+- **Never shipped or touched:** backups (`.bak`, `.old`, `.orig`), the runtime caches `config/livinghorizon/` and `config/QuantifiedAPI/cache/`, private files such as `servers.dat` and `usercache.json`, worlds, screenshots and logs.
+- **Programs:** these ship only as files pinned in the launcher by exact path and SHA-256 (`src/WzSync.Core/pinned-files.tsv`): Vista's and AnalogLib's ffmpeg, ffprobe and yt-dlp. The launcher also creates the empty `vista_web_content_cache` folder. The caller chooses the profile and explicitly approves a complete plan before applying it. Internal staging, journals, backups and local logs live in the selected profile's `.wzsync` directory.
 
 Paths are revalidated case-insensitively. Traversal, absolute paths, ambiguous Windows filenames, symlinks and junctions are refused, including in internal state paths. Run with the game closed. Do not change the profile while an operation is in progress. Path revalidation is defense against unsafe filesystem entries; it is not an operating-system sandbox against a hostile process racing filesystem changes under the same account.
 

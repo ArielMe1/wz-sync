@@ -11,7 +11,7 @@ public static class ManagedPolicy
     public static IReadOnlyDictionary<string, string> PinnedFiles { get; } = LoadPinnedFiles();
 
     /// <summary>Empty folders pack mods expect; the launcher creates them in an install.</summary>
-    public static IReadOnlyList<string> PackFolders { get; } = Array.AsReadOnly(new[] { "vista_web_content_cache" });
+    public static IReadOnlyList<string> PackFolders { get; } = Array.AsReadOnly(new[] { "vista_web_content_cache", "datapacks" });
 
     // The pack is the owner's CurseForge export (owner, 29.11.2026: "I want these releases to match!").
 

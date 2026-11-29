@@ -50,6 +50,7 @@ public sealed class PinnedFilesTests : IDisposable
         ManagedPolicy.EnsurePackFolders(profile);
         ManagedPolicy.EnsurePackFolders(profile);
         Assert.True(Directory.Exists(Path.Combine(root, "vista_web_content_cache")));
+        Assert.True(Directory.Exists(Path.Combine(root, "datapacks")));
         Assert.Throws<InvalidDataException>(() => profile.ResolveManagedDirectory("saves"));
     }
 }
