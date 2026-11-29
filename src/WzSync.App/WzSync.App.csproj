@@ -6,11 +6,15 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <!-- SignPath checks these on the signed exe: keep them equal to .signpath/artifact-configuration.xml
-         (tools/release/test_signing_config.py). One version for product, file and assembly, with no +commit suffix. -->
+         (tools/release/test_signing_config.py). One version for product, file and assembly, with no +source suffix. -->
     <Product>Wars &amp; Zombies Sync</Product>
     <Version>1.0.0.0</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
+  <!-- The launcher source that Build-Launcher.ps1 passes as SourceRevisionId stays recorded here instead of in the version. -->
+  <ItemGroup Condition="'$(SourceRevisionId)' != ''">
+    <AssemblyMetadata Include="WzSyncSource" Value="$(SourceRevisionId)" />
+  </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Standalone/lite-import.json" LogicalName="WzStandalone.lite-import.json" />
     <EmbeddedResource Include="Standalone/optional-mods.json" LogicalName="WzStandalone.optional-mods.json" />
