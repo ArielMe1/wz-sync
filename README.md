@@ -40,7 +40,9 @@ The app needs no admin rights or installer. It runs no downloaded mods or other 
 
 ## Launcher updates
 
-On startup the app reads `WzSync.App.exe.sha256` from the latest release, through the same pinned release route as the manifests. If that checksum differs from the running executable, **Update launcher** appears in the header. Nothing is downloaded until you select it and confirm.
+On startup, every 30 minutes and on **Check now**, the app reads `WzSync.App.exe.sha256` from the latest release, through the same pinned release route as the manifests. If that checksum differs from the running executable, the Check step offers **Update launcher**. Nothing is downloaded until you select it and confirm.
+
+**Test channel.** A build published with `-p:WzChannel=test` is named `WzSync.App-TEST.exe` and updates itself only from the latest release of the owner's fork, `ArielMe1/wz-sync`. Official builds only ever use `Flinterino/wz-sync`. Both channels are fixed in code, and the pack always comes from the official release. Fork test releases must be published as normal "latest" releases, not pre-releases, because GitHub's latest link skips pre-releases.
 
 The update downloads `WzSync.App.exe` from that exact release tag next to the running file as `WzSync.App.exe.new`, and checks its SHA-256 against the release checksum. The running file is renamed to `WzSync.App.exe.old`, the new file takes its name, and the app restarts. The next start removes `.old`. If any step fails, the current launcher stays in place. Profile files are not touched. Put the launcher in a folder your Windows user can write to, such as Downloads or Desktop.
 
