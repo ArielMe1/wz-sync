@@ -67,6 +67,8 @@ internal static class ReleaseBundle
         ("mods/opacnationsandwarfare-0.2.5-test.jar", "30633a2b43e56037fceb5ed8ee787277177dd916d9544da69655c6182e7207a5") => true,
         ("mods/seasonalfoliage-0.8.3.jar", "fd5d1f82b000959e4c1d641e17ad1eb566fb33b7c4c4f584b256bf7b6625a9dc") => true,
         ("mods/seasonalfoliage-0.9.1.jar", "6078287642b85c122fe247be784e0bf4e57f43178a936b01a0ebb3c1f6a3b39f") => true,
+        ("mods/opacnationsandwarfare-0.2.7-test.jar", "c43299d3f3d35706f20bbe971fdc6915ceff8e6c5e10cbe2fa3b25f267ef4f34") => true,
+        ("mods/seasonalfoliage-0.9.4.jar", "f25e79316d12055ee2ecf614fddde180c59a89c67dbea31ec8ef5cc70d6827e0") => true,
         _ => false
     };
 

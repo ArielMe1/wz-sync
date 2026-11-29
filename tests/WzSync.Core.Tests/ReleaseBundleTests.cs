@@ -42,6 +42,11 @@ public sealed class ReleaseBundleTests : IDisposable
     [InlineData("mods/seasonalfoliage-0.9.1.jar", "6078287642b85c122fe247be784e0bf4e57f43178a936b01a0ebb3c1f6a3b39f", true)]
     [InlineData("mods/opacnationsandwarfare-0.2.5-test.jar", "wrong-hash", false)]
     [InlineData("mods/opacnationsandwarfare-0.2.6-test.jar", "30633a2b43e56037fceb5ed8ee787277177dd916d9544da69655c6182e7207a5", false)]
+    [InlineData("mods/opacnationsandwarfare-0.2.7-test.jar", "c43299d3f3d35706f20bbe971fdc6915ceff8e6c5e10cbe2fa3b25f267ef4f34", true)]
+    [InlineData("mods/seasonalfoliage-0.9.4.jar", "f25e79316d12055ee2ecf614fddde180c59a89c67dbea31ec8ef5cc70d6827e0", true)]
+    [InlineData("mods/opacnationsandwarfare-0.2.7-test.jar", "f25e79316d12055ee2ecf614fddde180c59a89c67dbea31ec8ef5cc70d6827e0", false)]
+    [InlineData("mods/seasonalfoliage-0.9.5.jar", "f25e79316d12055ee2ecf614fddde180c59a89c67dbea31ec8ef5cc70d6827e0", false)]
+    [InlineData("mods/seasonalfoliage-0.9.4.jar", "F25E79316D12055EE2ECF614FDDDE180C59A89C67DBEA31EC8EF5CC70D6827E0", false)]
     public void Non_Wz_project_jars_require_the_approved_path_and_hash(string path, string hash, bool allowed)
     {
         Assert.Equal(allowed, ReleaseBundle.IsApprovedProjectJar(path, hash));
