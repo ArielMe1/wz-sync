@@ -120,16 +120,12 @@ $modrinth = Join-Path $work 'modrinth.json'
 [IO.File]::WriteAllText($modrinth, (ConvertTo-Json -InputObject $versions -Depth 10), (New-Object Text.UTF8Encoding($false)))
 Write-Host "$($versions.Count) of $($hashes.Count) jars are on Modrinth (used only where CurseForge can't serve them)."
 
-Step 'Building the release bundle (single pack: Lite)'
-# The lock is the truth; say so when the LITE instance doesn't have a Lite mod yet (the builder then reads it
-# from another instance's verified CurseForge data).
-$installed = @(Get-ChildItem -LiteralPath (Join-Path $Instance 'mods') -Filter *.jar | ForEach-Object Name)
-$missing = @(Import-Csv (Join-Path $PackRepo 'pack\pack.lock.tsv') -Delimiter "`t" |
-    Where-Object { $_.lite -eq 'yes' -and $_.file -and $installed -notcontains $_.file -and $_.modId -notmatch '^(distanthorizons|scalablelux|livinghorizon|alexscaves)$' } |
-    ForEach-Object file)
-if ($missing) { Write-Warning "Your LITE instance is missing $($missing.Count) Lite jar(s) from pack.lock: $($missing -join ', '). Run tools\sync_mods.ps1 on it before testing." }
+Step 'Building the release bundle: one modpack, every jar in the instance'
+# Owner, 29.11.2026: one modpack, and everything in the instance ships, whatever pack.lock's columns say.
+$packZip = Join-Path $work 'instance-pack.zip'
+Invoke-Checked $Python @('-I', (Join-Path $PSScriptRoot 'instance_zip.py'), $zip, '--mods', (Join-Path $Instance 'mods'), '--output', $packZip)
 $dist = Join-Path $work 'dist'
-$builder = @('-I', 'tools\build_pack.py', $zip, '--version', $Version, '--manifest', '--single-pack',
+$builder = @('-I', 'tools\build_pack.py', $packZip, '--version', $Version, '--manifest', '--single-pack',
     '--metadata', (Join-Path $Instance 'minecraftinstance.json'), '--modrinth-metadata', $modrinth,
     '--artifact-dir', (Join-Path $PackRepo 'mods-src'), '--artifact-dir', (Join-Path $Instance 'mods'), '--output', $dist)
 foreach ($extra in $AlsoInstance) {
@@ -148,13 +144,17 @@ try {
 Step 'Hosting the team''s own jars on the release'
 $approvedList = Join-Path $root 'tools\WzSync.Release\approved-jars.tsv'
 $ownArgs = @('-I', (Join-Path $PSScriptRoot 'own_jars.py'), $dist, '--version', $Version, '--repository', $Repository,
-    '--mods', (Join-Path $Instance 'mods'), '--approved', $approvedList, '--approve')
-# A dry run approves new own jars only for its own validation and puts the list back afterwards.
-function Undo-DryRunApprovals { if ($DryRun) { & git -C $root checkout -q -- $approvedList } }
+    '--mods', (Join-Path $Instance 'mods'), '--approved', $approvedList, '--approve', '--modrinth-metadata', $modrinth,
+    '--metadata', (Join-Path $Instance 'minecraftinstance.json'))
+# A dry run approves new own jars only for its own validation and puts the list back exactly as it was afterwards.
+$approvedBefore = [IO.File]::ReadAllBytes($approvedList)
+function Undo-DryRunApprovals { if ($DryRun) { [IO.File]::WriteAllBytes($approvedList, $approvedBefore) } }
 $ownReport = & $Python @ownArgs
 if ($LASTEXITCODE -ne 0) { Undo-DryRunApprovals; throw "own_jars.py failed: $ownReport" }
 $own = $ownReport | Select-Object -Last 1 | ConvertFrom-Json
 Write-Host "$($own.own_jars) own jar(s) hosted on the release."
+if ($own.from_curseforge) { Write-Host "From CurseForge by exact bytes (renamed on disk): $($own.from_curseforge -join ', ')" }
+if ($own.from_modrinth) { Write-Host "From Modrinth by exact bytes: $($own.from_modrinth -join ', ')" }
 if ($own.newly_approved) {
     Write-Host "Approved as your own jars (exact path + SHA-256): $($own.newly_approved -join ', ')" -ForegroundColor Yellow
     if (-not $DryRun) {
