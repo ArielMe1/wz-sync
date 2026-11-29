@@ -130,7 +130,9 @@ if (-not $run) { throw "No release workflow run appeared for $Tag. Check Actions
 $ok = $LASTEXITCODE -eq 0
 Write-Host ""
 Write-Host "Draft assets now:"
-Invoke-Native gh @('release', 'view', $Tag, '--repo', $Repository, '--json', 'assets', '--jq', '.assets[] | "  \(.name)  \(.size) bytes"')
+# Format here, not in --jq: Windows PowerShell 5.1 splits arguments that hold double quotes.
+$draft = (Invoke-Native gh @('release', 'view', $Tag, '--repo', $Repository, '--json', 'assets')) -join "`n" | ConvertFrom-Json
+$draft.assets | ForEach-Object { Write-Host ("  {0}  {1:N0} bytes" -f $_.name, $_.size) }
 if (-not $ok) { throw "The release workflow failed. The draft stays unpublished. See: gh run view $run --repo $Repository" }
 Write-Host ""
 Write-Host "Done. The draft is NOT published. Run the apply/restore smoke checks, then publish $Tag on GitHub." -ForegroundColor Green
