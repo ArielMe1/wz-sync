@@ -106,9 +106,10 @@ if (-not $Test) {
     $problems += @($planOut | Where-Object { $_ -match '^Server\s+\S' } | ForEach-Object { "server differs: $($_.Trim())" })
     $problems += @($planOut | Where-Object { $_ -match 'DUPLICATE in' } | ForEach-Object { $_.Trim() })
     if (-not (Test-Path -LiteralPath $check)) { $problems += "$check is missing, so the instance can't be checked against the server." }
-    elseif ($checkExit -ne 0 -or ($checkOut -match 'MISMATCH|DUPLICATE')) {
-        $problems += @($checkOut | Where-Object { $_ -match 'MISMATCH|DUPLICATE' } | ForEach-Object { "instance: $($_.Trim())" })
-        if (-not ($checkOut -match 'MISMATCH|DUPLICATE')) { $problems += "check_wz_instance.ps1 failed: $(($checkOut | Select-Object -Last 2) -join ' ')" }
+    # -cmatch: the all-clear line "OK: no mismatched or duplicate jars." must not count as a problem (29.11 false stop)
+    elseif ($checkExit -ne 0 -or ($checkOut -cmatch 'MISMATCH|DUPLICATE')) {
+        $problems += @($checkOut | Where-Object { $_ -cmatch 'MISMATCH|DUPLICATE' } | ForEach-Object { "instance: $($_.Trim())" })
+        if (-not ($checkOut -cmatch 'MISMATCH|DUPLICATE')) { $problems += "check_wz_instance.ps1 failed: $(($checkOut | Select-Object -Last 2) -join ' ')" }
     }
     if ($problems) {
         Write-Host "The server or the Lite instance doesn't match the pack yet:" -ForegroundColor Yellow
