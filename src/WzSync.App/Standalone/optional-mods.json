@@ -18,7 +18,7 @@
       "key": "enabled",
       "on": "true",
       "off": "false",
-      "disclaimer": "Turns off only the 3D clouds. Create: Sky stays installed, so its storms and weather still work."
+      "disclaimer": "Turns off only the 3D clouds; you get vanilla clouds. Create: Sky stays installed, so storms and rain still work."
     },
     {
       "id": "rustling_leaves",
