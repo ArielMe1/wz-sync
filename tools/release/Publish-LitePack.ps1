@@ -104,7 +104,7 @@ if (-not $Test) {
     $ErrorActionPreference = 'Stop'
     if ($planExit -ne 0) { $problems += "wz_pack.ps1 (plan) failed: $(($planOut | Select-Object -Last 3) -join ' ')" }
     $problems += @($planOut | Where-Object { $_ -match '^Server\s+\S' } | ForEach-Object { "server differs: $($_.Trim())" })
-    $problems += @($planOut | Where-Object { $_ -match 'DUPLICATE in' } | ForEach-Object { $_.Trim() })
+    $problems += @($planOut | Where-Object { $_ -cmatch 'DUPLICATE in' } | ForEach-Object { $_.Trim() })
     if (-not (Test-Path -LiteralPath $check)) { $problems += "$check is missing, so the instance can't be checked against the server." }
     # -cmatch: the all-clear line "OK: no mismatched or duplicate jars." must not count as a problem (29.11 false stop)
     elseif ($checkExit -ne 0 -or ($checkOut -cmatch 'MISMATCH|DUPLICATE')) {
@@ -333,19 +333,25 @@ if ($Publish) {
     Write-Host "Published $Version. Launchers pick it up the next time they check. To pull it back: gh release edit $Version --repo $Repository --draft=true" -ForegroundColor Green
 
     Step 'Uploading the same pack as /client_pack zips (wz_zips.ps1 -Upload; old zips move to /mods_old_<date>/)'
-    Invoke-Checked 'powershell' @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PackRepo 'tools\wz_zips.ps1'), '-Repo', $PackRepo, '-Upload')
+    # The release is already public here, so it gets logged whatever happens to the zips.
+    $zipError = $null
+    try { Invoke-Checked 'powershell' @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PackRepo 'tools\wz_zips.ps1'), '-Repo', $PackRepo, '-Upload') }
+    catch { $zipError = $_.Exception.Message; Write-Host "Zip upload FAILED: $zipError. /client_pack keeps the previous zips; logging the release anyway." -ForegroundColor Red }
+    $zipsDone = if ($zipError) { "/client_pack zips NOT updated (upload failed: $zipError); they still hold the previous pack" } else { '/client_pack zips updated with the same files' }
+    $zipsResult = if ($zipError) { 'ZIP UPLOAD FAILED, rerun tools\wz_zips.ps1 -Upload' } else { 'zips uploaded and SHA1-checked' }
 
     Step 'Logging it in ProjectPrime docs/LOG.md'
     $clone = (& git -C $PackRepo rev-parse --show-toplevel).Trim()
     Invoke-Checked 'git' @('-C', $clone, 'pull', '-q', '--ff-only', 'origin', 'projectprime')
-    $line = "- {0} - ArielMe_: pack release {1} published (owner said RELEASE: {2}). Launcher WzSync.App.exe + the whole pack ({3} files, same as the CurseForge pack): https://github.com/{4}/releases/tag/{1} . /client_pack zips updated with the same files. | Latest links resolve to {1}; zips uploaded." -f `
-        (Get-Date -Format 'dd.MM.yyyy'), $Version, $(if ($Notes) { $Notes } else { '-' }), $lite.files.Count, $Repository
+    $line = "- {0} - ArielMe_: pack release {1} published (owner said RELEASE: {2}). Launcher WzSync.App.exe + the whole pack ({3} files, same as the CurseForge pack): https://github.com/{4}/releases/tag/{1} . {5}. | Latest links resolve to {1}; {6}." -f `
+        (Get-Date -Format 'dd.MM.yyyy'), $Version, $(if ($Notes) { $Notes } else { '-' }), $lite.files.Count, $Repository, $zipsDone, $zipsResult
     [IO.File]::AppendAllText((Join-Path $PackRepo 'docs\LOG.md'), $line + "`n", (New-Object Text.UTF8Encoding($false)))
     Invoke-Checked 'git' @('-C', $clone, 'add', '--', 'projectprime/docs/LOG.md')
     Invoke-Checked 'git' @('-C', $clone, '-c', 'user.name=ArielMe1', 'commit', '-q', '-m', "LOG: pack release $Version (ArielMe_)", '--', 'projectprime/docs/LOG.md')
     Invoke-Checked 'git' @('-C', $clone, 'push', '-q', 'origin', 'HEAD:projectprime')
     $logged = (& git -C $clone rev-parse --short HEAD).Trim()
     Write-Host "Logged: https://github.com/Flinterino/ClaudeCode/commit/$logged" -ForegroundColor Green
+    if ($zipError) { throw "Published $Version and logged it, but the /client_pack zip upload failed: $zipError. Rerun tools\wz_zips.ps1 -Upload." }
 } else {
     Write-Host "Draft $Version is ready. Publish it with: gh release edit $Version --repo $Repository --draft=false --latest" -ForegroundColor Green
 }
