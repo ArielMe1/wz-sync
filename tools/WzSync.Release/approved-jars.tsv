@@ -1,4 +1,4 @@
-# The owner's own jars that are not named wz_*: exact path and SHA-256 pairs, one per line, no wildcards.
+# The owner's own files hosted on releases: jars not named wz_*, plus resource packs, shaderpacks and datapacks with no public source. Exact path and SHA-256 pairs, one per line, no wildcards.
 # Owner, 29.11.2026: jars with no public source are the team's own custom builds and ship with the pack.
 mods/opacnationsandwarfare-0.2.5-test.jar	30633a2b43e56037fceb5ed8ee787277177dd916d9544da69655c6182e7207a5
 mods/seasonalfoliage-0.8.3.jar	fd5d1f82b000959e4c1d641e17ad1eb566fb33b7c4c4f584b256bf7b6625a9dc
@@ -12,3 +12,5 @@ mods/createinteroperable-0.1.410-experimental.jar	1c22f2a79c6b1b62df606d1ac1854b
 mods/pointblank-world-impact-1.1.0.jar	f484e45eb1652fc02e79059026a56c5f7f03b3a0a0c3dc65bccbb324607cc869
 mods/opacnationsandwarfare-0.2.9-test.jar	cd35ce0363c6514b8e4797c6c8aa886d313b2323638876e93b05f51b596c5541
 mods/seasonalfoliage-0.9.5.jar	988930d18704308388ff694069b127e85c932cb1ed3ee1c40c6bb2519e69d000
+resourcepacks/wz_server_pack.zip	2f60b208853de1ece68c1fc49c67dd0721af29a8be755426d066061f1d691b8a
+shaderpacks/ComplementaryUnbound_r5.9.3.zip.txt	8d991aab1a8576abd3a12fc9e58f00f9a0a584df6ee33d50061be50fd05af536
