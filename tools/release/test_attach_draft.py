@@ -5,7 +5,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from attach_draft import Asset, Draft, GitHub, ReleaseError, attach
+from attach_draft import (Asset, Draft, GitHub, ReleaseError, attach, launcher_inputs, signing_fields,
+                          verify_signed_copy)
 
 
 TAG = "2026.11.18-fixture"
@@ -21,6 +22,42 @@ MANIFESTS = (
 EXE_BYTES = b"synthetic executable bytes for workflow tests"
 EXE_HASH = hashlib.sha256(EXE_BYTES).hexdigest()
 SIDE_BYTES = f"{EXE_HASH}  {EXE}\n".encode("ascii")
+
+
+def synthetic_pe(wide=True, body=b"single-file bundle payload"):
+    """A minimal PE header (16 data directories) followed by an odd-length body, so signing must pad."""
+    header = 0x80
+    optional = header + 24
+    data = bytearray(optional + (240 if wide else 224))
+    data[:2] = b"MZ"
+    data[60:64] = header.to_bytes(4, "little")
+    data[header:header + 4] = b"PE\0\0"
+    data[optional:optional + 2] = (0x20B if wide else 0x10B).to_bytes(2, "little")
+    count = optional + (108 if wide else 92)
+    data[count:count + 4] = (16).to_bytes(4, "little")
+    return bytes(data) + body
+
+
+def authenticode(pe, blob=b"PKCS#7 signed data from SignPath"):
+    """What an Authenticode signer does: new PE checksum, zero padding to 8 bytes, certificate table at the end."""
+    checksum, entry = signing_fields(pe)
+    data = bytearray(pe + bytes(-len(pe) % 8))
+    data[checksum:checksum + 4] = (0x5A17).to_bytes(4, "little")
+    data[entry:entry + 8] = len(data).to_bytes(4, "little") + len(blob).to_bytes(4, "little")
+    return bytes(data + blob)
+
+
+UNSIGNED_PE = synthetic_pe()
+SIGNED_PE = authenticode(UNSIGNED_PE)
+
+
+def launcher_directory(parent, name, data):
+    directory = parent / name
+    directory.mkdir()
+    digest = hashlib.sha256(data).hexdigest()
+    (directory / EXE).write_bytes(data)
+    (directory / SIDECAR).write_bytes(f"{digest}  {EXE}\n".encode("ascii"))
+    return directory, digest
 
 
 class FakeGitHub:
@@ -155,6 +192,84 @@ class DraftTests(unittest.TestCase):
                     self.run_attach("b" * 64 if reason == "digest" else EXE_HASH)
                 self.assertEqual(self.github.downloaded, [])
                 self.assertEqual(self.github.uploaded, [])
+
+
+class SignedDraftTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(prefix="wz-sync-signed-fixture-")
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.github = FakeGitHub()
+
+    def run_attach(self, unsigned=UNSIGNED_PE, signed=SIGNED_PE, signed_hash=None):
+        unsigned_dir, unsigned_hash = launcher_directory(self.root, "unsigned", unsigned)
+        signed_dir, actual_hash = launcher_directory(self.root, "signed", signed)
+        attach(self.github, unsigned_dir, TAG, COMMIT, unsigned_hash, lambda bundle, tag: None,
+               (signed_dir, signed_hash or actual_hash))
+
+    def test_attaches_the_signed_copy_instead_of_the_unsigned_build(self):
+        self.run_attach()
+        self.assertEqual(self.github.uploaded, [EXE, SIDECAR])
+        self.assertEqual(self.github.payloads[EXE], SIGNED_PE)
+        self.assertEqual(self.github.payloads[SIDECAR],
+                         f"{hashlib.sha256(SIGNED_PE).hexdigest()}  {EXE}\n".encode("ascii"))
+
+    def test_an_unsigned_launcher_already_on_the_draft_blocks_the_signed_one(self):
+        self.github.assets.append(Asset(50, EXE, len(UNSIGNED_PE)))
+        self.github.payloads[EXE] = UNSIGNED_PE
+        with self.assertRaises(ReleaseError):
+            self.run_attach()
+        self.assertEqual(self.github.uploaded, [])
+
+    def test_signed_copy_must_be_the_verified_build_plus_only_a_signature(self):
+        def changed(data, offset, value=b"!"):
+            return data[:offset] + value + data[offset + len(value):]
+
+        body = len(UNSIGNED_PE) - 3
+        padding = len(UNSIGNED_PE) + 1
+        cases = {
+            "changed body": (UNSIGNED_PE, changed(SIGNED_PE, body)),
+            "changed header": (UNSIGNED_PE, changed(SIGNED_PE, 0x80 + 24 + 2)),
+            "non-zero padding": (UNSIGNED_PE, changed(SIGNED_PE, padding)),
+            "data after the signature": (UNSIGNED_PE, SIGNED_PE + bytes(8)),
+            "no signature": (UNSIGNED_PE, changed(UNSIGNED_PE, body)),
+            "build already signed": (SIGNED_PE, authenticode(SIGNED_PE[:len(UNSIGNED_PE)])),
+            "not an executable": (EXE_BYTES, SIGNED_PE),
+        }
+        for reason, (unsigned, signed) in cases.items():
+            with self.subTest(reason=reason):
+                self.setUp()
+                with self.assertRaises(ReleaseError):
+                    self.run_attach(unsigned, signed)
+                self.assertEqual(self.github.downloaded, [])
+                self.assertEqual(self.github.uploaded, [])
+
+    def test_signed_checksum_must_match_the_signed_file(self):
+        with self.assertRaises(ReleaseError):
+            self.run_attach(signed_hash="c" * 64)
+        self.assertEqual(self.github.uploaded, [])
+
+    def test_accepts_32_bit_and_64_bit_headers(self):
+        for wide in (True, False):
+            with self.subTest(wide=wide):
+                unsigned = self.root / f"unsigned-{wide}.exe"
+                signed = self.root / f"signed-{wide}.exe"
+                unsigned.write_bytes(synthetic_pe(wide))
+                signed.write_bytes(authenticode(synthetic_pe(wide)))
+                verify_signed_copy(unsigned, signed)
+
+    def test_the_signing_switch_alone_picks_the_signed_inputs(self):
+        env = {"LAUNCHER_DIRECTORY": "unsigned", "EXPECTED_EXE_SHA256": "a" * 64,
+               "SIGNED_LAUNCHER_DIRECTORY": "signed", "SIGNED_EXE_SHA256": "b" * 64}
+        for switch in (None, "false", ""):
+            with self.subTest(switch=switch):
+                current = env if switch is None else dict(env, SIGNING_REQUIRED=switch)
+                self.assertEqual(launcher_inputs(current), (Path("unsigned"), "a" * 64, None))
+        self.assertEqual(launcher_inputs(dict(env, SIGNING_REQUIRED="true")),
+                         (Path("unsigned"), "a" * 64, (Path("signed"), "b" * 64)))
+        with self.assertRaises(KeyError):
+            launcher_inputs({"SIGNING_REQUIRED": "true", "LAUNCHER_DIRECTORY": "unsigned",
+                             "EXPECTED_EXE_SHA256": "a" * 64})
 
 
 if __name__ == "__main__":

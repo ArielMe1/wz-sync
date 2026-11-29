@@ -88,6 +88,39 @@ def verify_launcher(launcher, expected):
         raise ReleaseError("The build artifact does not match its verified SHA-256.")
 
 
+def signing_fields(data):
+    """Offsets of the PE checksum and certificate-table entry: the only header bytes Authenticode signing rewrites."""
+    if len(data) < 64 or data[:2] != b"MZ":
+        raise ReleaseError("The launcher is not a Windows executable.")
+    header = int.from_bytes(data[60:64], "little")
+    optional = header + 24
+    magic = int.from_bytes(data[optional:optional + 2], "little")
+    if data[header:header + 4] != b"PE\0\0" or magic not in (0x10B, 0x20B):
+        raise ReleaseError("The launcher is not a Windows executable.")
+    wide = magic == 0x20B
+    count = optional + (108 if wide else 92)
+    directories = int.from_bytes(data[count:count + 4], "little")
+    entry = optional + (112 if wide else 96) + 4 * 8
+    if directories <= 4 or len(data) < entry + 8:
+        raise ReleaseError("The launcher is not a Windows executable.")
+    return optional + 64, entry
+
+
+def verify_signed_copy(unsigned_exe, signed_exe):
+    """The signed exe must be the verified build plus one Authenticode certificate table at its end."""
+    unsigned, signed = unsigned_exe.read_bytes(), signed_exe.read_bytes()
+    _, unsigned_entry = signing_fields(unsigned)
+    checksum, entry = signing_fields(signed)
+    size = len(unsigned)
+    table = int.from_bytes(signed[entry:entry + 4], "little")
+    length = int.from_bytes(signed[entry + 4:entry + 8], "little")
+    kept = ((0, checksum), (checksum + 4, entry), (entry + 8, size))
+    if (any(unsigned[unsigned_entry:unsigned_entry + 8]) or length == 0 or table % 8 or table + length != len(signed)
+            or not 0 <= table - size < 8 or any(signed[size:table])
+            or any(memoryview(unsigned)[start:end] != memoryview(signed)[start:end] for start, end in kept)):
+        raise ReleaseError("The signed launcher is not the verified build plus one Authenticode signature.")
+
+
 def check_draft_output(api, asset, local, temporary):
     if asset.size != local.stat().st_size:
         raise ReleaseError("A draft launcher asset conflicts with the verified build.")
@@ -96,11 +129,17 @@ def check_draft_output(api, asset, local, temporary):
         raise ReleaseError("A draft launcher asset conflicts with the verified build.")
 
 
-def attach(api, launcher, tag, commit, expected_hash, validate_bundle):
+def attach(api, launcher, tag, commit, expected_hash, validate_bundle, signed=None):
+    """Attach the verified reproducible build or, when signed is (directory, sha256), its SignPath-signed copy."""
     if (not TAG.fullmatch(tag) or tag.endswith((".", ".lock")) or ".." in tag
             or not COMMIT.fullmatch(commit)):
         raise ReleaseError("The release must use a valid tag and known source commit.")
     verify_launcher(launcher, expected_hash)
+    if signed is not None:
+        signed_launcher, signed_hash = signed
+        verify_launcher(signed_launcher, signed_hash)
+        verify_signed_copy(launcher / EXE, signed_launcher / EXE)
+        launcher = signed_launcher
     if api.tag_commit(tag) != commit:
         raise ReleaseError("The release tag does not point to the built commit.")
 
@@ -224,6 +263,14 @@ class GitHub:
         return Asset(asset["id"], path.name, size)
 
 
+def launcher_inputs(env):
+    """The unsigned build, its SHA-256, and the signed copy to attach instead when signing is switched on."""
+    signed = None
+    if env.get("SIGNING_REQUIRED") == "true":
+        signed = (Path(env["SIGNED_LAUNCHER_DIRECTORY"]), env["SIGNED_EXE_SHA256"])
+    return Path(env["LAUNCHER_DIRECTORY"]), env["EXPECTED_EXE_SHA256"], signed
+
+
 def main():
     root = Path(__file__).resolve().parents[2]
     validator = root / "tools/WzSync.Release/bin/Release/net10.0/WzSync.Release.dll"
@@ -237,9 +284,10 @@ def main():
         if os.environ.get("GITHUB_REPOSITORY") != REPOSITORY or os.environ.get("GITHUB_REF_TYPE") != "tag":
             raise ReleaseError("Run draft attachment only from a tag in Flinterino/wz-sync.")
         commit = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
-        attach(GitHub(), Path(os.environ["LAUNCHER_DIRECTORY"]), os.environ["GITHUB_REF_NAME"],
-               commit, os.environ["EXPECTED_EXE_SHA256"], validate_bundle)
-        print("Verified the approved draft bundle and its launcher assets. The release remains a draft.")
+        launcher, expected, signed = launcher_inputs(os.environ)
+        attach(GitHub(), launcher, os.environ["GITHUB_REF_NAME"], commit, expected, validate_bundle, signed)
+        print(f"Verified the approved draft bundle and its {'signed' if signed else 'unsigned'} launcher assets. "
+              "The release remains a draft.")
         return 0
     except ReleaseError as error:
         print(error, file=sys.stderr)
