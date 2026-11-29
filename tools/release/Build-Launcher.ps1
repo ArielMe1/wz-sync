@@ -21,6 +21,13 @@ if (Test-Path -LiteralPath $destination) { throw 'Use a new launcher output dire
 $repository = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).Path
 $commit = (& git -C $repository rev-parse --verify HEAD).Trim()
 if ($commit -notmatch '\A[0-9a-f]{40}\z') { throw 'Cannot identify the launcher commit.' }
+# The build records its launcher source (src/ and the SDK pin in global.json), not the repo commit: commits that leave the
+# launcher alone (release tools, docs, approvals) then produce the very same exe, so players aren't offered a launcher
+# "update" that changes nothing.
+$srcTree = (& git -C $repository rev-parse "$($commit):src").Trim()
+$sdkPin = (& git -C $repository rev-parse "$($commit):global.json").Trim()
+if ($srcTree -notmatch '\A[0-9a-f]{40}\z' -or $sdkPin -notmatch '\A[0-9a-f]{40}\z') { throw 'Cannot identify the launcher source.' }
+$launcherId = "src.$($srcTree.Substring(0, 12)).sdk.$($sdkPin.Substring(0, 12))"
 
 $work = [IO.Directory]::CreateDirectory((Join-Path ([IO.Path]::GetTempPath()) ('wz-sync-build-' + [guid]::NewGuid().ToString('N'))))
 try {
@@ -38,7 +45,7 @@ try {
                 '--self-contained', 'true', '--output', $output, '-p:PublishSingleFile=true',
                 '-p:IncludeNativeLibrariesForSelfExtract=true', '-p:PublishReadyToRun=false',
                 '-p:DebugType=None', '-p:DebugSymbols=false', '-p:ContinuousIntegrationBuild=true',
-                "-p:SourceRevisionId=$commit", "-p:PathMap=$source=/_/"
+                "-p:SourceRevisionId=$launcherId", "-p:PathMap=$source=/_/"
             )
             if ($Channel) { $publishArgs += "-p:WzChannel=$Channel" }
             & dotnet @publishArgs | Out-Host
@@ -63,7 +70,7 @@ try {
     [void][IO.Directory]::CreateDirectory($destination)
     $exe = Join-Path $destination $assetName
     [IO.File]::Copy($published[0].FullName, $exe, $false)
-    Write-Host "Reproducible Windows x64 launcher at $commit ($($published[0].Length) bytes): $first"
+    Write-Host "Reproducible Windows x64 launcher at $commit, launcher source $launcherId ($($published[0].Length) bytes): $first"
 
     $final = $first
     if ($SignThumbprint) {
