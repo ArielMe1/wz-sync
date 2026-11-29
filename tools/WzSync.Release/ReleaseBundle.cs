@@ -29,12 +29,16 @@ internal static class ReleaseBundle
             if (manifest.Files.IsEmpty) throw new InvalidDataException("A release pack has no managed files.");
             foreach (var row in manifest.Files.Where(file => file.Source == "github"))
             {
-                var extension = Path.GetExtension(row.Path);
+                var extension = ManagedPolicy.AssetExtension(row.Path);
+                // The launcher's policy already limits paths (and programs to pinned files, whose SHA-256 the parser
+                // checked). On top: our jars are wz_* or approved pairs, and hosted resource packs, shaderpacks and
+                // datapacks are approved pairs too. Configs, scripts and options are the pack's own files.
                 var allowedExtension = row.Path.StartsWith("mods/", StringComparison.Ordinal)
                     ? extension == ".jar" && (row.Path.StartsWith("mods/wz_", StringComparison.Ordinal) || IsApprovedProjectJar(row.Path, row.Sha256))
-                    : ManagedPolicy.PinnedFiles.ContainsKey(row.Path)
-                        ? extension == ".exe"   // the manifest parser already checked the pinned SHA-256
-                        : extension is ".json" or ".toml" or ".properties";
+                    : row.Path.StartsWith("resourcepacks/", StringComparison.Ordinal) || row.Path.StartsWith("shaderpacks/", StringComparison.Ordinal) ||
+                      row.Path.StartsWith("datapacks/", StringComparison.Ordinal)
+                        ? IsApprovedProjectJar(row.Path, row.Sha256)
+                        : true;
                 if (row.Availability != "download" || !allowedExtension)
                     throw new InvalidDataException("An owned asset has an unsupported managed path or availability.");
 
@@ -76,8 +80,11 @@ internal static class ReleaseBundle
         while (reader.ReadLine() is { } line)
         {
             if (line.Length == 0 || line.StartsWith('#')) continue;
-            var cells = line.Split('	');
-            if (cells is not [var path, var hash] || !path.StartsWith("mods/", StringComparison.Ordinal) || !path.EndsWith(".jar", StringComparison.Ordinal) ||
+            var cells = line.Split('\t');
+            var ownJar = cells is [var jar, _] && jar.StartsWith("mods/", StringComparison.Ordinal) && jar.EndsWith(".jar", StringComparison.Ordinal);
+            var ownPack = cells is [var pack, _] && (pack.StartsWith("resourcepacks/", StringComparison.Ordinal) ||
+                pack.StartsWith("shaderpacks/", StringComparison.Ordinal) || pack.StartsWith("datapacks/", StringComparison.Ordinal));
+            if (cells is not [var path, var hash] || !(ownJar || ownPack) ||
                 path.Contains('*') || hash.Length != 64 || !hash.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f'))
                 throw new InvalidDataException("approved-jars.tsv holds a line that isn't an exact path and SHA-256 pair.");
             pairs.Add((path, hash));

@@ -25,8 +25,9 @@ public sealed class TransactionEngine
         RequireProfile(plan.ProfileRoot);
         if(!plan.CanApply) throw new InvalidOperationException("Manual requirements are outstanding.");
         cancellationToken.ThrowIfCancellationRequested();
+        // A kept file stays exactly as it is (for a fresh-install-only file that can differ from the release's copy).
         var entries=plan.Entries.Select(e=>new RestoreEntry(e.Path,e.Current,
-            e.Desired is {} target? new FileSnapshot(target.Size,target.Sha256) : null)).ToArray();
+            e.Action==PlanAction.Keep ? e.Current : e.Desired is {} target? new FileSnapshot(target.Size,target.Sha256) : null)).ToArray();
         var journal=new OperationJournal(JournalStore.NewId(),null,[..plan.Manifest.Managed],entries);
         JournalStore.Validate(journal,journal.Id);
         void CheckPlan() => JournalStore.Require(plan.Entries.SequenceEqual(SyncPlanner.Create(paths,plan.Manifest).Entries),"The approved sync plan changed.");

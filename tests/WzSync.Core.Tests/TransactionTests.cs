@@ -52,6 +52,20 @@ public sealed class TransactionTests : IDisposable
         Put("options.txt","options"); Put("saves/world/level.dat","world");
         return Plan(Row("a.jar","added"),Row("b.jar","updated"),Row("k.jar","keep",true));
     }
+    [Fact] public async Task An_update_keeps_a_players_own_options_and_replaces_pack_configs()
+    {
+        Put("options.txt","my keybinds"); Put("config/defaultoptions/keybindings.txt","mine"); Put("config/a.toml","old"); Put("config/gone.json","stale");
+        ManifestFile File(string path,string value)
+        {
+            var row=Row("x",value);
+            return new(path,row.Sha256,row.Size,row.Source,row.Url,null,"download",null);
+        }
+        var plan=SyncPlanner.Create(paths,new SyncManifest("full","v1",["options.txt","config/"],
+            [File("options.txt","pack options"),File("config/defaultoptions/keybindings.txt","pack keys"),File("config/a.toml","new")]));
+        await Engine().ApplyAsync(plan);
+        Assert.Equal("my keybinds",Read("options.txt")); Assert.Equal("mine",Read("config/defaultoptions/keybindings.txt"));
+        Assert.Equal("new",Read("config/a.toml")); Assert.Null(Read("config/gone.json"));
+    }
     private void Original()
     {
         Assert.Null(Read("mods/a.jar")); Assert.Equal("old",Read("mods/b.jar")); Assert.Equal("removed",Read("mods/c.jar"));

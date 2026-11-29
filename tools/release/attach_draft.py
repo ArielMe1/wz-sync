@@ -23,7 +23,7 @@ OUTPUTS = (EXE, CHECKSUM)
 TAG = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}")
 COMMIT = re.compile(r"[0-9a-f]{40}")
 SHA256 = re.compile(r"[0-9a-f]{64}")
-OWNED = re.compile(r"[0-9a-f]{64}\.(?:jar|json|toml|properties|exe)")
+OWNED = re.compile(r"[0-9a-f]{64}(?:\.[A-Za-z0-9_-]{1,32})?")
 
 
 class ReleaseError(Exception):

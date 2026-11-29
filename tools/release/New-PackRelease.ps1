@@ -104,8 +104,16 @@ try {
 
     # 4. Draft with exactly the validated files.
     $notes = "Pack release $Tag. Launcher commit $sha. Draft staged by tools/release/New-PackRelease.ps1."
+    # Start the draft with the manifests and upload the rest in batches: a whole pack is hundreds of files and Windows
+    # command lines are limited. The draft stays unpublished until every file is there.
+    $manifestFiles = @($files | Where-Object { $_.Name -like 'manifest-*' })
+    $otherFiles = @($files | Where-Object { $_.Name -notlike 'manifest-*' })
     Invoke-Native gh (@('release', 'create', $Tag, '--repo', $Repository, '--draft', '--target', $sha,
-        '--title', $Title, '--notes', $notes) + @($files | ForEach-Object FullName)) | Out-Null
+        '--title', $Title, '--notes', $notes) + @($manifestFiles | ForEach-Object FullName)) | Out-Null
+    for ($i = 0; $i -lt $otherFiles.Count; $i += 50) {
+        Invoke-Native gh (@('release', 'upload', $Tag, '--repo', $Repository) +
+            @($otherFiles[$i..([Math]::Min($i + 49, $otherFiles.Count - 1))] | ForEach-Object FullName)) | Out-Null
+    }
     Write-Host "Draft $Tag created with $($files.Count) files."
 }
 finally {

@@ -44,6 +44,8 @@ public static class SyncPlanner
         {
             desired.TryGetValue(path,out var file);
             if(current==null && file==null) continue;
+            // options.txt and config/defaultoptions/ come with a fresh install only: a player's own copy is never replaced.
+            if(current!=null && ManagedPolicy.IsSeedOnly(path)) { entries.Add(new PlanEntry(path,PlanAction.Keep,current,file)); continue; }
             var action=file==null ? PlanAction.Remove : current==null ? PlanAction.Add : current.Matches(file) ? PlanAction.Keep : PlanAction.Update;
             entries.Add(new PlanEntry(path,action,current,file));
         }
@@ -59,7 +61,16 @@ public static class SyncPlanner
         foreach(var rule in scope)
         {
             ManagedPolicy.ValidateRule(rule);
-            if(rule=="mods/")
+            if(rule is "config/" or "kubejs/")
+            {
+                var root=profile.ResolveManagedDirectory(rule[..^1]);
+                if(File.Exists(root)) throw new InvalidDataException("Managed directory is a file.");
+                var names=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach(var relative in Walk(profile,root,rule[..^1]))
+                    if(names.Add(relative)) paths.Add(relative);
+                    else throw new InvalidDataException("Local case collision.");
+            }
+            else if(rule=="mods/")
             {
                 var directory=profile.ResolveManagedDirectory("mods");
                 if(File.Exists(directory)) throw new InvalidDataException("Managed directory is a file.");
@@ -84,6 +95,29 @@ public static class SyncPlanner
             var full=profile.ResolveManaged(path);
             if(Directory.Exists(full)) throw new InvalidDataException("Managed file is a directory.");
             yield return (path,File.Exists(full) ? FileSnapshot.Capture(full) : null);
+        }
+    }
+
+    // Every file in an owned folder the policy allows. Excluded caches, backups and private files are left alone, as is
+    // anything the launcher may not write (such as a program that isn't pinned). Links and junctions are refused.
+    private static IEnumerable<string> Walk(ProfilePaths profile,string directory,string relative)
+    {
+        if(!Directory.Exists(directory)) yield break;
+        foreach(var entry in Directory.EnumerateFileSystemEntries(directory).Order(StringComparer.Ordinal))
+        {
+            var child=relative+"/"+Path.GetFileName(entry);
+            var attributes=File.GetAttributes(entry);
+            if((attributes&FileAttributes.ReparsePoint)!=0) throw new InvalidDataException("Links are not allowed in managed folders.");
+            if((attributes&FileAttributes.Directory)!=0)
+            {
+                if(ManagedPolicy.IsExcluded(child+"/")) continue;
+                foreach(var nested in Walk(profile,entry,child)) yield return nested;
+            }
+            else if(ManagedPolicy.IsAllowed(child))
+            {
+                profile.ResolveManaged(child);
+                yield return child;
+            }
         }
     }
 }

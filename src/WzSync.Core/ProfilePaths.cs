@@ -40,7 +40,8 @@ public sealed class ProfilePaths
     }
     internal string ResolveManagedDirectory(string relative)
     {
-        if(relative!="mods" && !ManagedPolicy.PackFolders.Contains(relative)) throw new InvalidDataException("Unapproved managed directory.");
+        if(!ManagedPolicy.OwnedFolders.Contains(relative+"/") && !ManagedPolicy.PackFolders.Contains(relative))
+            throw new InvalidDataException("Unapproved managed directory.");
         return Resolve(relative);
     }
     private string Resolve(string relative)

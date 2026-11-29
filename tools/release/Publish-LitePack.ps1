@@ -112,6 +112,13 @@ try {
 foreach ($file in Get-ChildItem -LiteralPath (Join-Path $Instance 'mods') -Filter *.jar) {
     [void]$hashes.Add((Get-FileHash -LiteralPath $file.FullName -Algorithm SHA1).Hash.ToLower())
 }
+# Resource packs, shaderpacks and datapacks ship too; Modrinth may have them.
+foreach ($folder in 'resourcepacks', 'shaderpacks', 'datapacks') {
+    $path = Join-Path $Instance $folder
+    if (Test-Path -LiteralPath $path) {
+        foreach ($file in Get-ChildItem -LiteralPath $path -Recurse -File) { [void]$hashes.Add((Get-FileHash -LiteralPath $file.FullName -Algorithm SHA1).Hash.ToLower()) }
+    }
+}
 $body = @{ hashes = @($hashes); algorithm = 'sha1' } | ConvertTo-Json -Compress
 $found = Invoke-RestMethod -Method Post -Uri 'https://api.modrinth.com/v2/version_files' -Body $body -ContentType 'application/json' `
     -Headers @{ 'User-Agent' = 'wz-sync-release/1.0' }
@@ -145,8 +152,7 @@ Step 'Hosting the team''s own jars on the release'
 $approvedList = Join-Path $root 'tools\WzSync.Release\approved-jars.tsv'
 $ownArgs = @('-I', (Join-Path $PSScriptRoot 'own_jars.py'), $dist, '--version', $Version, '--repository', $Repository,
     '--mods', (Join-Path $Instance 'mods'), '--approved', $approvedList, '--approve', '--modrinth-metadata', $modrinth,
-    '--metadata', (Join-Path $Instance 'minecraftinstance.json'),
-    '--instance', $Instance, '--pinned', (Join-Path $root 'src\WzSync.Core\pinned-files.tsv'))
+    '--metadata', (Join-Path $Instance 'minecraftinstance.json'))
 # A dry run approves new own jars only for its own validation and puts the list back exactly as it was afterwards.
 $approvedBefore = [IO.File]::ReadAllBytes($approvedList)
 function Undo-DryRunApprovals { if ($DryRun) { [IO.File]::WriteAllBytes($approvedList, $approvedBefore) } }
@@ -154,7 +160,6 @@ $ownReport = & $Python @ownArgs
 if ($LASTEXITCODE -ne 0) { Undo-DryRunApprovals; throw "own_jars.py failed: $ownReport" }
 $own = $ownReport | Select-Object -Last 1 | ConvertFrom-Json
 Write-Host "$($own.own_jars) own jar(s) hosted on the release."
-if ($own.tools) { Write-Host "Tools shipped at their pinned paths: $($own.tools -join ', ')" }
 if ($own.from_curseforge) { Write-Host "From CurseForge by exact bytes (renamed on disk): $($own.from_curseforge -join ', ')" }
 if ($own.from_modrinth) { Write-Host "From Modrinth by exact bytes: $($own.from_modrinth -join ', ')" }
 if ($own.newly_approved) {
@@ -163,6 +168,28 @@ if ($own.newly_approved) {
         Invoke-Checked 'git' @('-C', $root, 'add', '--', $approvedList)
         Invoke-Checked 'git' @('-C', $root, 'commit', '-q', '-m', "Approve own jars for $Version", '--', $approvedList)
     }
+}
+
+Step 'Shipping every file of the CurseForge export (owner: "I want these releases to match!")'
+# Same file set as the player zips (wz_zips.ps1): config, kubejs, datapacks, resourcepacks, shaderpacks, options.txt and the
+# runtime programs, minus backups and two runtime caches. options.txt and config/defaultoptions only reach fresh installs.
+$filesArgs = @('-I', (Join-Path $PSScriptRoot 'pack_files.py'), $dist, '--version', $Version, '--repository', $Repository,
+    '--instance', $Instance, '--repo-overrides', (Join-Path $PackRepo 'pack-overrides'),
+    '--pinned', (Join-Path $root 'src\WzSync.Core\pinned-files.tsv'), '--approved', $approvedList, '--approve',
+    '--metadata', (Join-Path $Instance 'minecraftinstance.json'), '--modrinth-metadata', $modrinth)
+$filesReport = & $Python @filesArgs
+if ($LASTEXITCODE -ne 0) { Undo-DryRunApprovals; throw "pack_files.py failed: $filesReport" }
+$packFiles = $filesReport | Select-Object -Last 1 | ConvertFrom-Json
+Write-Host "$($packFiles.files) pack files ($(($packFiles.per_folder.PSObject.Properties | ForEach-Object { "$($_.Name) $($_.Value)" }) -join ', ')); $($packFiles.hosted_assets) hosted on the release."
+if ($packFiles.newly_approved) {
+    Write-Host "Approved as your own packs (exact path + SHA-256): $($packFiles.newly_approved -join ', ')" -ForegroundColor Yellow
+    if (-not $DryRun) {
+        Invoke-Checked 'git' @('-C', $root, 'add', '--', $approvedList)
+        Invoke-Checked 'git' @('-C', $root, 'commit', '-q', '-m', "Approve own packs for $Version", '--', $approvedList)
+    }
+}
+if ($packFiles.refused_by_launcher_policy) {
+    Write-Warning "In the player zip but refused by the launcher (private files or unpinned programs): $($packFiles.refused_by_launcher_policy -join ', ')"
 }
 
 $lite = Get-Content -LiteralPath (Join-Path $dist 'manifest-lite.json') -Raw -Encoding UTF8 | ConvertFrom-Json
@@ -211,8 +238,17 @@ if ($Test) {
     Invoke-Checked 'git' @('-C', $root, 'push', '-q', $remoteName, "$($Commit):refs/heads/$((& git -C $root rev-parse --abbrev-ref HEAD).Trim())")
     if (-not $Notes) { $Notes = "TEST release $Version." }
     $notesText = "$Notes`n`nTEST channel: WzSync.App-TEST.exe and the whole Lite pack. Launcher commit $Commit. Built by tools/release/Publish-LitePack.ps1 -Test."
+    # Hundreds of files: start a draft with the manifests, upload the rest in batches (Windows command lines are limited),
+    # then publish, so no launcher ever sees a half-uploaded release.
+    $manifestFiles = @($files | Where-Object { $_.Name -like 'manifest-*' })
+    $otherFiles = @($files | Where-Object { $_.Name -notlike 'manifest-*' })
     Invoke-Checked 'gh' (@('release', 'create', $Version, '--repo', $Repository, '--target', $Commit, '--title', "TEST $Version",
-        '--notes', $notesText, '--latest') + @($files | ForEach-Object FullName))
+        '--notes', $notesText, '--draft') + @($manifestFiles | ForEach-Object FullName))
+    for ($i = 0; $i -lt $otherFiles.Count; $i += 50) {
+        Invoke-Checked 'gh' (@('release', 'upload', $Version, '--repo', $Repository) + @($otherFiles[$i..([Math]::Min($i + 49, $otherFiles.Count - 1))] | ForEach-Object FullName))
+        Write-Host ("  uploaded {0} of {1}" -f ([Math]::Min($i + 50, $otherFiles.Count)), $otherFiles.Count)
+    }
+    Invoke-Checked 'gh' @('release', 'edit', $Version, '--repo', $Repository, '--draft=false', '--latest')
 
     Step 'Checking the latest links'
     foreach ($asset in 'manifest-lite.json', 'WzSync.App-TEST.exe.sha256') {

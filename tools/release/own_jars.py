@@ -68,34 +68,18 @@ def main(argv=None):
     parser.add_argument('--approve', action='store_true', help='record new own jars in the approved list')
     parser.add_argument('--modrinth-metadata', type=Path, action='append', default=[])
     parser.add_argument('--metadata', type=Path, action='append', default=[], help='CurseForge minecraftinstance.json')
-    parser.add_argument('--instance', type=Path, help='the instance folder the pinned tool files are read from')
-    parser.add_argument('--pinned', type=Path, help="the launcher's pinned-files.tsv (exact path + SHA-256 pairs)")
     args = parser.parse_args(argv)
-    pinned = [line.split('\t') for line in args.pinned.read_text(encoding='utf-8').splitlines()
-              if line and not line.startswith('#')] if args.pinned else []
 
     assets = args.dist / 'sync-assets' / args.version
     assets.mkdir(parents=True, exist_ok=True)
     approved = approved_pairs(args.approved)
     base = f'https://github.com/{args.repository}/releases/download/{args.version}/'
-    own, new, from_modrinth, from_curseforge, tools = {}, [], set(), set(), {}
+    own, new, from_modrinth, from_curseforge = {}, [], set(), set()
     on_modrinth = modrinth_files(args.modrinth_metadata)
     on_curseforge = curseforge_files(args.metadata)
     for pack in ('full', 'lite'):
         name = f'manifest-{pack}.json'
         manifest = json.loads((args.dist / name).read_text(encoding='utf-8-sig'))
-        # Tools pack mods run (ffmpeg, ffprobe, yt-dlp) ship with every release at their pinned paths, from the instance.
-        for rel, digest in pinned:
-            source = args.instance / rel
-            data = source.read_bytes() if source.is_file() else b''
-            if hashlib.sha256(data).hexdigest() != digest:
-                raise SystemExit(f'{rel}: the instance does not have the pinned build ({digest[:12]}...); fix the instance or update the pin.')
-            manifest['files'] = [r for r in manifest['files'] if r['path'] != rel]
-            manifest['files'].append({'path': rel, 'sha256': digest, 'size': len(data), 'source': 'github', 'url': None,
-                                      'page': None, 'availability': 'download', 'reason': None})
-            if rel not in manifest['managed']:
-                manifest['managed'].append(rel)
-            tools[digest + PurePosixPath(rel).suffix] = source
         for row in manifest['files']:
             path = PurePosixPath(row['path'])
             if row['availability'] == 'manual' and row['reason'] == NO_SOURCE and path.parent.as_posix() == 'mods' and path.suffix == '.jar':
@@ -128,7 +112,7 @@ def main(argv=None):
         (args.dist / name).write_bytes(body)
         (args.dist / (name + '.sha256')).write_bytes(f'{hashlib.sha256(body).hexdigest()}  {name}\n'.encode('ascii'))
 
-    for asset, jar in {**own, **tools}.items():   # one upload per file, even when two paths ship the same bytes
+    for asset, jar in own.items():
         if not (assets / asset).exists():
             shutil.copyfile(jar, assets / asset)
     new = sorted(set(new))
@@ -139,8 +123,7 @@ def main(argv=None):
         with args.approved.open('a', encoding='utf-8', newline='\n') as out:
             for path, digest in new:
                 out.write(f'{path}\t{digest}\n')
-    print(json.dumps({'own_jars': len(own), 'newly_approved': [p for p, _ in new], 'from_modrinth': sorted(from_modrinth), 'from_curseforge': sorted(from_curseforge),
-                      'tools': [rel for rel, _ in pinned]}))
+    print(json.dumps({'own_jars': len(own), 'newly_approved': [p for p, _ in new], 'from_modrinth': sorted(from_modrinth), 'from_curseforge': sorted(from_curseforge)}))
     return 0
 
 

@@ -13,19 +13,58 @@ public static class ManagedPolicy
     /// <summary>Empty folders pack mods expect; the launcher creates them in an install.</summary>
     public static IReadOnlyList<string> PackFolders { get; } = Array.AsReadOnly(new[] { "vista_web_content_cache" });
 
-    public static IReadOnlyList<string> Rules { get; } = Array.AsReadOnly(new[]
+    // The pack is the owner's CurseForge export (owner, 29.11.2026: "I want these releases to match!").
+
+    /// <summary>Folders the pack owns: a release can scope one whole, so files it no longer has are removed.</summary>
+    public static IReadOnlyList<string> OwnedFolders { get; } = Array.AsReadOnly(new[] { "mods/", "config/", "kubejs/" });
+
+    /// <summary>Folders where a release lists exact files only; whatever else a player keeps there is never touched.</summary>
+    public static IReadOnlyList<string> ListedFolders { get; } =
+        Array.AsReadOnly(new[] { "resourcepacks/", "shaderpacks/", "datapacks/", ".analoglib/", "vista_ffmpeg_bin/" });
+
+    /// <summary>Single files outside those folders that a release may ship.</summary>
+    public static IReadOnlyList<string> ListedFiles { get; } =
+        Array.AsReadOnly(new[] { "options.txt", "vista_ffmpeg_sources.json", "diorama/config.json" });
+
+    /// <summary>Shipped on a fresh install only: once a player has them they are never overwritten or removed.</summary>
+    public static IReadOnlyList<string> SeedOnly { get; } = Array.AsReadOnly(new[] { "options.txt", "config/defaultoptions/" });
+
+    /// <summary>Every rule a manifest may use, for reference: owned folders, listed folders and listed files.</summary>
+    public static IReadOnlyList<string> Rules { get; } =
+        Array.AsReadOnly(OwnedFolders.Concat(ListedFolders).Concat(ListedFiles).ToArray());
+
+    // Never shipped and never touched, same as the player zips: runtime caches every PC rebuilds, backups, private files.
+    private static readonly string[] ExcludedFolders = ["config/livinghorizon/", "config/QuantifiedAPI/cache/"];
+    private static readonly string[] PrivateNames =
+        ["servers.dat", "servers.dat_old", "usercache.json", "usernamecache.json", "launcher_accounts.json", "local.env"];
+    private static readonly System.Text.RegularExpressions.Regex BackupName =
+        new(@"\.(bak|old|orig)([_\-.\d]|$)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    // Programs only ever ship as pinned files.
+    private static readonly string[] ProgramExtensions =
+        [".exe", ".dll", ".com", ".bat", ".cmd", ".ps1", ".vbs", ".vbe", ".jse", ".wsf", ".wsh", ".scr", ".msi", ".msp", ".lnk", ".cpl", ".hta", ".msc", ".sys", ".pif", ".reg"];
+
+    public static bool IsExcluded(string path) =>
+        ExcludedFolders.Any(folder => path.StartsWith(folder, StringComparison.OrdinalIgnoreCase)) ||
+        PrivateNames.Contains(path[(path.LastIndexOf('/') + 1)..], StringComparer.OrdinalIgnoreCase) || BackupName.IsMatch(path);
+
+    /// <summary>A release asset is named SHA-256 + this: the file's extension when it's plain letters, digits, _ or -, else nothing.</summary>
+    public static string AssetExtension(string path)
     {
-        "config/DistantHorizons.toml", "config/defaultoptions/options.txt", "config/defaultoptions/keybindings.txt", "config/analoglib/analoglib.client.toml",
-        "config/better_cloud_shadows.json", "config/cirrus-client.json",
-        "config/eclipticseasons-client.toml", "config/entity_texture_features.json",
-        "config/livingwind-client.toml", "config/particlerain/config.json",
-        "config/particlerain/particles.json", "config/pb_world_impact-client.toml",
-        "config/sable_ragdoll_revival-client.toml", "config/seasonalfoliage-client.toml",
-        "config/sodium-options.json", "config/spice_of_life_berry/client.toml",
-        "config/streamsreflowing-client.properties",
-        "config/subtle_effects/entities.toml", "config/subtle_effects/environment.toml",
-        "config/subtle_effects/general.toml", "config/vista-client.toml"
-    }.Concat(PinnedFiles.Keys).Append("mods/").ToArray());
+        var extension = Path.GetExtension(path);
+        return System.Text.RegularExpressions.Regex.IsMatch(extension, "^\\.[A-Za-z0-9_-]{1,32}\\z") ? extension : "";
+    }
+
+    public static bool IsSeedOnly(string path) =>
+        SeedOnly.Any(rule => rule.EndsWith('/') ? path.StartsWith(rule, StringComparison.Ordinal) : path == rule);
+
+    internal static bool IsProgram(string path) =>
+        ProgramExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
+
+    internal static bool IsAllowed(string path)
+    {
+        try { ValidateFile(path); return true; }
+        catch (InvalidDataException) { return false; }
+    }
 
     private static Dictionary<string, string> LoadPinnedFiles()
     {
@@ -79,17 +118,24 @@ public static class ManagedPolicy
     public static void ValidateFile(string path)
     {
         ValidateRelative(path);
-        if (!(path.StartsWith("mods/", StringComparison.Ordinal) && path.Count(c => c == '/') == 1) && !Rules.Contains(path, StringComparer.Ordinal))
+        var allowed = path.StartsWith("mods/", StringComparison.Ordinal)
+            ? path.Count(c => c == '/') == 1
+            : OwnedFolders.Concat(ListedFolders).Any(folder => path.StartsWith(folder, StringComparison.Ordinal)) ||
+              ListedFiles.Contains(path, StringComparer.Ordinal);
+        if (!allowed || IsExcluded(path))
             throw new InvalidDataException("Path is outside client policy.");
+        if (IsProgram(path) && !PinnedFiles.ContainsKey(path))
+            throw new InvalidDataException("A program can only ship as a file pinned in the launcher.");
     }
 
     internal static void ValidateRule(string rule)
     {
         ValidateRelative(rule, true);
-        if (!Rules.Contains(rule, StringComparer.Ordinal) && !(rule.StartsWith("mods/", StringComparison.Ordinal) && !rule.EndsWith('/')))
-            throw new InvalidDataException("Managed scope widens client policy.");
-        if (rule != "mods/") ValidateFile(rule);
+        if (OwnedFolders.Contains(rule, StringComparer.Ordinal)) return;
+        if (rule.EndsWith('/')) throw new InvalidDataException("Managed scope widens client policy.");
+        ValidateFile(rule);
     }
 
-    internal static bool Includes(IEnumerable<string> rules, string path) => rules.Any(rule => rule == path || rule == "mods/" && path.StartsWith("mods/", StringComparison.Ordinal));
+    internal static bool Includes(IEnumerable<string> rules, string path) => rules.Any(rule =>
+        rule == path || OwnedFolders.Contains(rule, StringComparer.Ordinal) && path.StartsWith(rule, StringComparison.Ordinal));
 }

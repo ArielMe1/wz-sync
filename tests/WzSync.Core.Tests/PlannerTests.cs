@@ -24,6 +24,36 @@ public sealed class PlannerTests : IDisposable
         plan=SyncPlanner.Create(new ProfilePaths(root),ManifestParser.Parse(json)); Assert.Contains(plan.Entries,e=>e.Action==PlanAction.Update); Assert.False(plan.CanApply);
         Assert.Equal("personal",File.ReadAllText(System.IO.Path.Combine(root,"options.txt")));
     }
+    private string Write(string relative,string text)
+    {
+        var full=System.IO.Path.Combine(root,relative); Directory.CreateDirectory(System.IO.Path.GetDirectoryName(full)!); File.WriteAllText(full,text); return full;
+    }
+    private static string Row(string path) =>
+        $$"""{"path":"{{path}}","sha256":"{{ManifestTests.Hash}}","size":1,"source":"github","url":"https://github.com/Flinterino/wz-sync/releases/download/2026.11.18/{{ManifestTests.Hash}}.toml","page":null,"availability":"download","reason":null}""";
+    [Fact] public void Owned_config_folder_updates_and_removes_but_leaves_caches_backups_and_programs()
+    {
+        Write("config/a.toml","old"); Write("config/sub/stale.json","x");
+        Write("config/livinghorizon/impostors/m.png","cache"); Write("config/QuantifiedAPI/cache/c.json","cache");
+        Write("config/b.toml.bak","backup"); Write("config/tool.exe","program");
+        var plan=SyncPlanner.Create(new ProfilePaths(root),ManifestParser.Parse(ManifestTests.Json(Row("config/a.toml"),"\"config/\"")));
+        Assert.Equal([("config/a.toml",PlanAction.Update),("config/sub/stale.json",PlanAction.Remove)],plan.Entries.Select(e=>(e.Path,e.Action)));
+    }
+    [Fact] public void Options_ship_on_a_fresh_install_only()
+    {
+        var json=ManifestTests.Json(Row("options.txt")+","+Row("config/defaultoptions/keybindings.txt"),"\"options.txt\",\"config/\"");
+        var fresh=SyncPlanner.Create(new ProfilePaths(root),ManifestParser.Parse(json));
+        Assert.All(fresh.Entries,e=>Assert.Equal(PlanAction.Add,e.Action));
+        Write("options.txt","my keybinds"); Write("config/defaultoptions/keybindings.txt","mine"); Write("config/defaultoptions/extra.txt","mine too");
+        var update=SyncPlanner.Create(new ProfilePaths(root),ManifestParser.Parse(json));
+        Assert.Equal(3,update.Entries.Length);
+        Assert.All(update.Entries,e=>Assert.Equal(PlanAction.Keep,e.Action));
+    }
+    [Fact] public void Listed_folders_never_touch_a_players_own_files()
+    {
+        Write("shaderpacks/MyOwnShader.zip","mine");
+        var plan=SyncPlanner.Create(new ProfilePaths(root),ManifestParser.Parse(ManifestTests.Json(Row("shaderpacks/Pack.zip"),"\"shaderpacks/Pack.zip\"")));
+        Assert.Equal(("shaderpacks/Pack.zip",PlanAction.Add),(Assert.Single(plan.Entries).Path,plan.Entries[0].Action));
+    }
     [Fact] public void Narrowed_scope_never_removes_other_mods()
     {
         Directory.CreateDirectory(System.IO.Path.Combine(root,"mods")); File.WriteAllText(System.IO.Path.Combine(root,"mods/old.jar"),"old");
