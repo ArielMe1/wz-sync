@@ -1,14 +1,22 @@
+using WzSync.Core;
 using WzSync.Release;
 
-if (args is not [var directory, var tag])
+// --repository ArielMe1/wz-sync checks a test release for the owner's fork (TEST launchers read their pack there).
+var channel = args is [_, _, "--repository", var repository] ? repository switch
 {
-    Console.Error.WriteLine("Usage: WzSync.Release <bundle-directory> <release-tag>");
+    "Flinterino/wz-sync" => LauncherChannel.Official,
+    "ArielMe1/wz-sync" => LauncherChannel.Test,
+    _ => null
+} : args.Length == 2 ? LauncherChannel.Official : null;
+if (channel == null || args is not [var directory, var tag, ..])
+{
+    Console.Error.WriteLine("Usage: WzSync.Release <bundle-directory> <release-tag> [--repository Flinterino/wz-sync|ArielMe1/wz-sync]");
     return 2;
 }
 
 try
 {
-    var count = ReleaseBundle.Validate(directory, tag);
+    var count = ReleaseBundle.Validate(directory, tag, channel);
     Console.WriteLine($"Validated both manifest/checksum pairs and {count} owned assets.");
     return 0;
 }

@@ -10,15 +10,20 @@ public enum PackChoice { Full, Lite }
 public sealed partial class ReleaseManifestClient : IDisposable
 {
     public const int MaximumChecksumBytes = 256;
-    private const string ReleasePath = "/Flinterino/wz-sync/releases/";
+    private const string ReleasePath = UrlPolicy.OfficialReleasePath;
     private const string Origin = "https://github.com";
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
     private static readonly Regex TagName = new(@"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}\z", RegexOptions.CultureInvariant);
     private readonly HttpClient client;
+    private readonly LauncherChannel packChannel;
 
     public ReleaseManifestClient() : this(UrlPolicy.CreateHandler()) { }
 
-    internal ReleaseManifestClient(HttpMessageHandler handler) => client = new HttpClient(handler);
+    /// <summary>Reads the pack from the channel's repository: official builds from Flinterino/wz-sync, TEST builds from the fork.</summary>
+    public ReleaseManifestClient(LauncherChannel channel) : this(UrlPolicy.CreateHandler(), channel) { }
+
+    internal ReleaseManifestClient(HttpMessageHandler handler, LauncherChannel? channel = null) =>
+        (client, packChannel) = (new HttpClient(handler), channel ?? LauncherChannel.Official);
 
     public async Task<SyncManifest> FetchAsync(PackChoice pack, CancellationToken cancellationToken = default)
     {
@@ -27,9 +32,10 @@ public sealed partial class ReleaseManifestClient : IDisposable
         deadline.CancelAfter(TimeSpan.FromSeconds(60));
         try
         {
-            var (manifestBytes, tag) = await ReadAssetAsync(name, null, ManifestParser.MaximumBytes, deadline.Token).ConfigureAwait(false);
-            var (checksumBytes, _) = await ReadAssetAsync(name + ".sha256", tag, MaximumChecksumBytes, deadline.Token).ConfigureAwait(false);
-            return VerifyManifest(manifestBytes, checksumBytes, pack, tag);
+            var path = packChannel.ReleasePath;
+            var (manifestBytes, tag) = await ReadAssetAsync(name, null, ManifestParser.MaximumBytes, deadline.Token, path).ConfigureAwait(false);
+            var (checksumBytes, _) = await ReadAssetAsync(name + ".sha256", tag, MaximumChecksumBytes, deadline.Token, path).ConfigureAwait(false);
+            return VerifyManifest(manifestBytes, checksumBytes, pack, tag, packChannel);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -42,7 +48,7 @@ public sealed partial class ReleaseManifestClient : IDisposable
     }
 
     public static SyncManifest VerifyManifest(ReadOnlySpan<byte> manifestBytes, ReadOnlySpan<byte> checksumBytes,
-        PackChoice pack, string tag)
+        PackChoice pack, string tag, LauncherChannel? channel = null)
     {
         var name = ManifestName(pack);
         if (!IsReleaseTag(tag) || manifestBytes.Length > ManifestParser.MaximumBytes || checksumBytes.Length > MaximumChecksumBytes)
@@ -59,7 +65,7 @@ public sealed partial class ReleaseManifestClient : IDisposable
             if (manifest.Version != tag)
                 throw new InvalidDataException("The manifest version does not match its release tag.");
             foreach (var file in manifest.Files)
-                if (file.Availability == "download") UrlPolicy.ValidateInitial(file, manifest.Version);
+                if (file.Availability == "download") UrlPolicy.ValidateInitial(file, manifest.Version, (channel ?? LauncherChannel.Official).ReleasePath);
             return manifest;
         }
         catch (DecoderFallbackException)

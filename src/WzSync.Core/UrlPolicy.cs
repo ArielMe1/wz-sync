@@ -51,12 +51,14 @@ internal static class UrlPolicy
             if(raw[i]=='%' && byte.TryParse(raw.AsSpan(i+1,2),System.Globalization.NumberStyles.HexNumber,null,out var value) && (value<32 || value==127))
                 throw new InvalidDataException("Download URL contains control characters.");
     }
-    internal static Uri ValidateInitial(ManifestFile file,string version)
+    internal const string OfficialReleasePath="/Flinterino/wz-sync/releases/";
+    // releasePath is the repository the manifest itself came from: own files are only ever downloaded from that release.
+    internal static Uri ValidateInitial(ManifestFile file,string version,string releasePath=OfficialReleasePath)
     {
         if(file.Availability!="download" || file.Url==null) throw new InvalidDataException("File is not downloadable.");
         var uri=file.Url; ValidateHop(uri,file.Source);
         if(uri.Query.Length!=0) throw new InvalidDataException("Initial download query is forbidden.");
-        if(file.Source=="github" && uri.AbsolutePath!=$"/Flinterino/wz-sync/releases/download/{version}/{file.Sha256}{Path.GetExtension(file.Path)}")
+        if(file.Source=="github" && uri.AbsolutePath!=$"{releasePath}download/{version}/{file.Sha256}{Path.GetExtension(file.Path)}")
             throw new InvalidDataException("Download source does not match manifest metadata.");
         return uri;
     }

@@ -4,7 +4,7 @@ namespace WzSync.Release;
 
 internal static class ReleaseBundle
 {
-    internal static int Validate(string directory, string tag)
+    internal static int Validate(string directory, string tag, LauncherChannel? channel = null)
     {
         var root = new ProfilePaths(directory).Root;
         var inventory = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -25,7 +25,7 @@ internal static class ReleaseBundle
             var manifest = ReleaseManifestClient.VerifyManifest(
                 ReadSmallFile(Take(inventory, name), ManifestParser.MaximumBytes),
                 ReadSmallFile(Take(inventory, name + ".sha256"), ReleaseManifestClient.MaximumChecksumBytes),
-                pack, tag);
+                pack, tag, channel);
             if (manifest.Files.IsEmpty) throw new InvalidDataException("A release pack has no managed files.");
             foreach (var row in manifest.Files.Where(file => file.Source == "github"))
             {
@@ -61,16 +61,27 @@ internal static class ReleaseBundle
         return bundleCount;
     }
 
-    // The project owner approved these exact builds for the public pack feed.
-    internal static bool IsApprovedProjectJar(string path, string sha256) => (path, sha256) switch
+    // The project owner approved these exact builds for the public pack feed: approved-jars.tsv, compiled into this tool,
+    // holds exact path and SHA-256 pairs only. No wildcards or version ranges.
+    internal static bool IsApprovedProjectJar(string path, string sha256) => Approved.Value.Contains((path, sha256));
+
+    private static readonly Lazy<HashSet<(string, string)>> Approved = new(() =>
     {
-        ("mods/opacnationsandwarfare-0.2.5-test.jar", "30633a2b43e56037fceb5ed8ee787277177dd916d9544da69655c6182e7207a5") => true,
-        ("mods/seasonalfoliage-0.8.3.jar", "fd5d1f82b000959e4c1d641e17ad1eb566fb33b7c4c4f584b256bf7b6625a9dc") => true,
-        ("mods/seasonalfoliage-0.9.1.jar", "6078287642b85c122fe247be784e0bf4e57f43178a936b01a0ebb3c1f6a3b39f") => true,
-        ("mods/opacnationsandwarfare-0.2.7-test.jar", "c43299d3f3d35706f20bbe971fdc6915ceff8e6c5e10cbe2fa3b25f267ef4f34") => true,
-        ("mods/seasonalfoliage-0.9.4.jar", "f25e79316d12055ee2ecf614fddde180c59a89c67dbea31ec8ef5cc70d6827e0") => true,
-        _ => false
-    };
+        using var stream = typeof(ReleaseBundle).Assembly.GetManifestResourceStream("approved-jars.tsv")
+            ?? throw new InvalidDataException("The approved jar list is missing from the release tool.");
+        using var reader = new StreamReader(stream);
+        var pairs = new HashSet<(string, string)>();
+        while (reader.ReadLine() is { } line)
+        {
+            if (line.Length == 0 || line.StartsWith('#')) continue;
+            var cells = line.Split('	');
+            if (cells is not [var path, var hash] || !path.StartsWith("mods/", StringComparison.Ordinal) || !path.EndsWith(".jar", StringComparison.Ordinal) ||
+                path.Contains('*') || hash.Length != 64 || !hash.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f'))
+                throw new InvalidDataException("approved-jars.tsv holds a line that isn't an exact path and SHA-256 pair.");
+            pairs.Add((path, hash));
+        }
+        return pairs;
+    });
 
     private static string Take(Dictionary<string, string> inventory, string name)
     {

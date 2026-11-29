@@ -20,8 +20,9 @@ public partial class MainWindow : Window
 {
     private enum Step { Install, Check, Review, Update, Play }
 
-    private readonly ReleaseManifestClient releases = new();
-    private readonly VerifiedDownloader downloader = new();
+    // TEST builds read the launcher and the pack from the owner's fork; official builds from Flinterino/wz-sync.
+    private readonly ReleaseManifestClient releases = new(Channel);
+    private readonly VerifiedDownloader downloader = new(Channel);
     private readonly SyncSession session;
     private readonly Func<PackChoice, CancellationToken, Task<SyncManifest>> fetch;
     private readonly WindowFixture? fixture;

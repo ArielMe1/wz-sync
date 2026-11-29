@@ -5,8 +5,12 @@ namespace WzSync.Core;
 public sealed class VerifiedDownloader : IDisposable
 {
     private readonly HttpClient client;
+    private readonly string releasePath=UrlPolicy.OfficialReleasePath;
     public VerifiedDownloader() : this(UrlPolicy.CreateHandler()) { }
+    /// <summary>Own files come only from the channel's repository, the same one the manifest was read from.</summary>
+    public VerifiedDownloader(LauncherChannel channel) : this(UrlPolicy.CreateHandler()) => releasePath=channel.ReleasePath;
     internal VerifiedDownloader(HttpMessageHandler handler) => client=new HttpClient(handler,true);
+    internal VerifiedDownloader(HttpMessageHandler handler,LauncherChannel channel) : this(handler) => releasePath=channel.ReleasePath;
     public void Dispose() => client.Dispose();
 
     // stateRelativePath is relative to .wzsync and must be a new file beneath tmp/.
@@ -14,7 +18,7 @@ public sealed class VerifiedDownloader : IDisposable
     public async Task<string> StageAsync(ProfilePaths paths,ManifestFile file,string expectedVersion,string stateRelativePath,CancellationToken cancellationToken=default)
     {
         ArgumentNullException.ThrowIfNull(paths); ArgumentNullException.ThrowIfNull(file);
-        var initial=UrlPolicy.ValidateInitial(file,expectedVersion);
+        var initial=UrlPolicy.ValidateInitial(file,expectedVersion,releasePath);
         var uri=initial;
         if(!stateRelativePath.StartsWith("tmp/",StringComparison.Ordinal)) throw new InvalidDataException("Staging must be below state tmp.");
         paths.ResolveState(stateRelativePath);

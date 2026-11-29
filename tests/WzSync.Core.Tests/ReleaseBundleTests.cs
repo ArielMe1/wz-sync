@@ -47,6 +47,13 @@ public sealed class ReleaseBundleTests : IDisposable
     [InlineData("mods/opacnationsandwarfare-0.2.7-test.jar", "f25e79316d12055ee2ecf614fddde180c59a89c67dbea31ec8ef5cc70d6827e0", false)]
     [InlineData("mods/seasonalfoliage-0.9.5.jar", "f25e79316d12055ee2ecf614fddde180c59a89c67dbea31ec8ef5cc70d6827e0", false)]
     [InlineData("mods/seasonalfoliage-0.9.4.jar", "F25E79316D12055EE2ECF614FDDDE180C59A89C67DBEA31EC8EF5CC70D6827E0", false)]
+    [InlineData("mods/Analog-Audio-0.1.5-hotfix.1.jar", "effc623ad0b3e332bb29252f5c41f767cb194a47ce5ae195d186f442124807a3", true)]
+    [InlineData("mods/create_kaboom-1.21.1-1.0.2-EA.jar", "342be2e2ee64aa3afe901829f72ba100ae4b70ee65499b0073631f7d02c9c42e", true)]
+    [InlineData("mods/create_radar-5.0.4.1-1.21.1.jar", "492852c0e677c81560fce8a6e15bcad5dcfd9aa36bb267bdbddc7d4a6c665ea9", true)]
+    [InlineData("mods/createinteroperable-0.1.410-experimental.jar", "1c22f2a79c6b1b62df606d1ac1854b3f6f3953380fd9e155eab42405971af4ee", true)]
+    [InlineData("mods/hogtied-1.0.1.jar", "daff863319c2bd7b2efc602f5cd61c7d11bede92267753c5c65f97d569cc6b45", true)]
+    [InlineData("mods/pointblank-world-impact-1.1.0.jar", "f484e45eb1652fc02e79059026a56c5f7f03b3a0a0c3dc65bccbb324607cc869", true)]
+    [InlineData("mods/hogtied-1.0.2.jar", "daff863319c2bd7b2efc602f5cd61c7d11bede92267753c5c65f97d569cc6b45", false)]
     public void Non_Wz_project_jars_require_the_approved_path_and_hash(string path, string hash, bool allowed)
     {
         Assert.Equal(allowed, ReleaseBundle.IsApprovedProjectJar(path, hash));

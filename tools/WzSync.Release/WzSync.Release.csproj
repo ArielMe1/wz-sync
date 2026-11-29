@@ -8,5 +8,6 @@
   <ItemGroup>
     <ProjectReference Include="../../src/WzSync.Core/WzSync.Core.csproj" />
     <InternalsVisibleTo Include="WzSync.Core.Tests" />
+    <EmbeddedResource Include="approved-jars.tsv" LogicalName="approved-jars.tsv" />
   </ItemGroup>
 </Project>

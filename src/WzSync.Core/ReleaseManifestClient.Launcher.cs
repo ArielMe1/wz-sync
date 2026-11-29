@@ -5,12 +5,12 @@ using System.Text.RegularExpressions;
 namespace WzSync.Core;
 
 /// <summary>
-/// Where a launcher looks for its own updates. Two fixed channels only: the official one, and the owner's test channel
-/// (TEST builds from the fork). Neither can be changed from a download. Pack manifests always come from the official repo.
+/// Where a launcher looks for its own updates and its pack. Two fixed channels only: the official one, and the owner's
+/// test channel (TEST builds read both the launcher and the pack from the fork). Neither can be changed from a download.
 /// </summary>
 public sealed record LauncherChannel
 {
-    public static readonly LauncherChannel Official = new("/Flinterino/wz-sync/releases/", "WzSync.App.exe", "official");
+    public static readonly LauncherChannel Official = new(UrlPolicy.OfficialReleasePath, "WzSync.App.exe", "official");
     public static readonly LauncherChannel Test = new("/ArielMe1/wz-sync/releases/", "WzSync.App-TEST.exe", "test");
 
     private LauncherChannel(string releasePath, string assetName, string name) => (ReleasePath, AssetName, Name) = (releasePath, assetName, name);

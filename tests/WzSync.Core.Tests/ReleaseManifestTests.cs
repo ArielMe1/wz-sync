@@ -89,6 +89,43 @@ public sealed class ReleaseManifestTests
         await Assert.ThrowsAsync<InvalidDataException>(() => client.FetchAsync(PackChoice.Lite));
     }
 
+    private const string Fork = "https://github.com/ArielMe1/wz-sync/releases/";
+    private const string Lite = "manifest-lite.json";
+    private const string Hash = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+
+    private static string OwnRow(string repository) =>
+        $$"""{"path":"mods/wz_fixture.jar","sha256":"{{Hash}}","size":1,"source":"github","url":"https://github.com/{{repository}}/releases/download/v1/{{Hash}}.jar","page":null,"availability":"download","reason":null}""";
+
+    private static Handler Serve(string releases, string body) => new(uri => uri.AbsoluteUri switch
+    {
+        _ when uri.AbsoluteUri == releases + "latest/download/" + Lite => Redirect(releases + "download/v1/" + Lite),
+        _ when uri.AbsoluteUri == releases + "download/v1/" + Lite => Body(body),
+        _ when uri.AbsoluteUri == releases + "download/v1/" + Lite + ".sha256" => Body(Sidecar(body, Lite)),
+        _ => throw new InvalidOperationException("Unexpected request " + uri)
+    });
+
+    [Fact]
+    public async Task Test_channel_reads_the_pack_and_its_own_files_only_from_the_fork()
+    {
+        var body = TestManifest(OwnRow("ArielMe1/wz-sync")).Replace("\"full\"", "\"lite\"");
+        using var handler = Serve(Fork, body);
+        using var client = new ReleaseManifestClient(handler, LauncherChannel.Test);
+        var manifest = await client.FetchAsync(PackChoice.Lite);
+        Assert.Single(manifest.Files);
+        Assert.All(handler.Requests, uri => Assert.StartsWith(Fork, uri.AbsoluteUri));
+    }
+
+    [Theory]
+    [InlineData("official", "ArielMe1/wz-sync")]
+    [InlineData("test", "Flinterino/wz-sync")]
+    public async Task Own_files_must_come_from_the_repository_the_manifest_came_from(string channel, string repository)
+    {
+        var body = TestManifest(OwnRow(repository)).Replace("\"full\"", "\"lite\"");
+        using var handler = Serve(channel == "test" ? Fork : Releases, body);
+        using var client = new ReleaseManifestClient(handler, LauncherChannel.FromName(channel));
+        await Assert.ThrowsAsync<InvalidDataException>(() => client.FetchAsync(PackChoice.Lite));
+    }
+
     private static string TestManifest(string rows = "") => ManifestTests.Json(rows).Replace("2026.11.18", "v1");
 
     private static string Sidecar(string json, string asset) =>

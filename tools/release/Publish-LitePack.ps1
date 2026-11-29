@@ -1,41 +1,72 @@
 <#
 .SYNOPSIS
-Releases the latest Wars & Zombies Lite pack to the launcher in one command.
+Releases the Wars & Zombies Lite pack and the launcher to GitHub in one command.
 
 .DESCRIPTION
-Lite is the only pack (owner, 28.11.2026). This chains the steps a release needs:
+Lite is the only pack (owner, 28.11.2026). Two modes:
 
-  1. builds the Lite CurseForge zip from pack/pack.lock.tsv with the ProjectPrime repo's tools/wz_zips.ps1 (not uploaded),
-  2. looks every jar up on Modrinth by its exact SHA-1, so mods that CurseForge blocks for other launchers
-     come from the same file on Modrinth's CDN,
-  3. runs tools/build_pack.py --manifest --single-pack: both manifests list the whole pack (managed mods/),
+  -Test     The owner's test channel: one release on the fork ArielMe1/wz-sync with the TEST launcher
+            (WzSync.App-TEST.exe) AND the whole pack. TEST launchers read both from the fork, so this tests
+            launcher self-update, installing, and pack updates without touching players.
+  default   The official release on Flinterino/wz-sync: the release workflow builds and attaches WzSync.App.exe.
+
+Steps:
+  1. gets the ProjectPrime pack repo (a cached clone, updated each run) unless -PackRepo is given,
+  2. builds the Lite CurseForge zip from pack/pack.lock.tsv with the pack repo's tools/wz_zips.ps1 (not uploaded),
+  3. looks every jar up on Modrinth by its exact SHA-1, so mods CurseForge blocks for other launchers come from the
+     same file on Modrinth's CDN,
+  4. runs tools/build_pack.py --manifest --single-pack: the manifests list the whole pack (managed mods/),
      so the launcher can install from scratch,
-  4. stops if any file would still be a manual download (players couldn't install it),
-  5. hands the bundle to New-PackRelease.ps1: unchanged validator, draft, tag, release workflow attaches the launcher,
-  6. with -Publish, publishes the draft as the latest release.
-
-The launcher commit defaults to the one the current latest release was built from, so a pack release never
-changes the launcher by accident. Run with -DryRun first.
+  5. own_jars.py: the team's own jars (every jar with no public source) become release assets from the LITE
+     instance, approved as exact path + SHA-256 pairs in tools/WzSync.Release/approved-jars.tsv (committed),
+  6. stops if any file would still be a manual download,
+  7. -Test: builds the TEST launcher twice (identical builds), signs it if a certificate is configured, validates,
+     and publishes the release as the fork's latest. Official: validator, draft, tag, workflow, then -Publish.
 
 .EXAMPLE
-./tools/release/Publish-LitePack.ps1 -PackRepo D:\ClaudeCode\projectprime -DryRun
-./tools/release/Publish-LitePack.ps1 -PackRepo D:\ClaudeCode\projectprime -Publish
+./tools/release/Publish-LitePack.ps1 -Test -Notes "New OPaC build" -DryRun
+./tools/release/Publish-LitePack.ps1 -Test -Notes "New OPaC build"
+./tools/release/Publish-LitePack.ps1 -Notes "Weekly pack update" -Publish
 #>
 param(
-    [Parameter(Mandatory)] [string] $PackRepo,
+    [string] $PackRepo = '',
     [string] $Instance = (Join-Path $env:USERPROFILE 'curseforge\minecraft\Instances\Wars & Zombies ULTIMATE (FPS)'),
     # Extra CurseForge instances whose data and jars may be read when LITE lags pack.lock (read-only).
     [string[]] $AlsoInstance = @((Join-Path $env:USERPROFILE 'curseforge\minecraft\Instances\Template Server')),
     [string] $Version = '',
+    [string] $Notes = '',
     [string] $Commit = '',
-    [string] $Repository = 'Flinterino/wz-sync',
     [string] $Python = '',
+    [string] $SignThumbprint = $env:WZ_SIGN_THUMBPRINT,
+    [switch] $Test,
     [switch] $DryRun,
     [switch] $Publish
 )
 
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).Path
+$Repository = if ($Test) { 'ArielMe1/wz-sync' } else { 'Flinterino/wz-sync' }
+$remoteName = if ($Test) { 'origin' } else { 'upstream' }
+function Step([string] $text) { Write-Host ""; Write-Host "== $text" -ForegroundColor Cyan }
+function Invoke-Checked([string] $File, [string[]] $Arguments) {
+    $ErrorActionPreference = 'Continue'
+    & $File @Arguments
+    if ($LASTEXITCODE -ne 0) { throw "$([IO.Path]::GetFileName($File)) failed (exit $LASTEXITCODE)." }
+}
+# The .NET 10 SDK the launcher needs may be a per-user install.
+$userDotnet = Join-Path $env:LOCALAPPDATA 'Microsoft\dotnet10'
+if (Test-Path -LiteralPath (Join-Path $userDotnet 'dotnet.exe')) { $env:DOTNET_ROOT = $userDotnet; $env:PATH = "$userDotnet;$env:PATH" }
+$env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
+
+if (-not $PackRepo) {
+    $cache = Join-Path $env:LOCALAPPDATA 'WzSync\release-cache\ClaudeCode'
+    if (Test-Path -LiteralPath (Join-Path $cache '.git')) {
+        Invoke-Checked 'git' @('-C', $cache, 'pull', '-q', '--ff-only', 'origin', 'projectprime')
+    } else {
+        Invoke-Checked 'git' @('clone', '-q', '--depth', '5', '--single-branch', '-b', 'projectprime', 'https://github.com/Flinterino/ClaudeCode.git', $cache)
+    }
+    $PackRepo = Join-Path $cache 'projectprime'
+}
 $PackRepo = (Resolve-Path -LiteralPath $PackRepo).Path
 $Instance = (Resolve-Path -LiteralPath $Instance).Path
 foreach ($need in 'tools\wz_zips.ps1', 'tools\build_pack.py', 'pack\pack.lock.tsv') {
@@ -47,22 +78,12 @@ if (-not $Python) {
         Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
     if (-not $Python) { throw 'Python 3.11+ is needed for the pack builder. Install it, or pass -Python.' }
 }
-function Step([string] $text) { Write-Host ""; Write-Host "== $text" -ForegroundColor Cyan }
-function Invoke-Checked([string] $File, [string[]] $Arguments) {
-    $ErrorActionPreference = 'Continue'
-    & $File @Arguments
-    if ($LASTEXITCODE -ne 0) { throw "$([IO.Path]::GetFileName($File)) failed (exit $LASTEXITCODE)." }
-}
+Write-Host "Pack repo: $PackRepo at $((& git -C $PackRepo rev-parse --short HEAD).Trim())"
+Write-Host "Release repository: $Repository$(if ($Test) { ' (TEST channel)' })"
 
-# Launcher commit: the one the latest published release was built from, unless given.
-if (-not $Commit) {
-    $latest = (& gh api "repos/$Repository/releases/latest" --jq .tag_name).Trim()
-    $Commit = (& gh api "repos/$Repository/commits/$latest" --jq .sha).Trim()
-    Write-Host "Launcher: commit $Commit from the latest release $latest"
-}
-# Version: <date>-lite.<n>, the next free number today (drafts included).
+# Version: <date>-lite.<n> (official) or <date>-test.<n> (fork), the next free number today (drafts included).
 if (-not $Version) {
-    $prefix = (Get-Date -Format 'yyyy.MM.dd') + '-lite.'
+    $prefix = (Get-Date -Format 'yyyy.MM.dd') + $(if ($Test) { '-test.' } else { '-lite.' })
     $taken = @(& gh api "repos/$Repository/releases" --paginate --jq '.[].tag_name') + @(& git -C $root ls-remote --tags "https://github.com/$Repository.git" | ForEach-Object { ($_ -split 'refs/tags/')[1] })
     $n = 1; while ($taken -contains "$prefix$n") { $n++ }
     $Version = "$prefix$n"
@@ -124,30 +145,99 @@ try {
     throw
 } finally { Pop-Location }
 
+Step 'Hosting the team''s own jars on the release'
+$approvedList = Join-Path $root 'tools\WzSync.Release\approved-jars.tsv'
+$ownArgs = @('-I', (Join-Path $PSScriptRoot 'own_jars.py'), $dist, '--version', $Version, '--repository', $Repository,
+    '--mods', (Join-Path $Instance 'mods'), '--approved', $approvedList, '--approve')
+# A dry run approves new own jars only for its own validation and puts the list back afterwards.
+function Undo-DryRunApprovals { if ($DryRun) { & git -C $root checkout -q -- $approvedList } }
+$ownReport = & $Python @ownArgs
+if ($LASTEXITCODE -ne 0) { Undo-DryRunApprovals; throw "own_jars.py failed: $ownReport" }
+$own = $ownReport | Select-Object -Last 1 | ConvertFrom-Json
+Write-Host "$($own.own_jars) own jar(s) hosted on the release."
+if ($own.newly_approved) {
+    Write-Host "Approved as your own jars (exact path + SHA-256): $($own.newly_approved -join ', ')" -ForegroundColor Yellow
+    if (-not $DryRun) {
+        Invoke-Checked 'git' @('-C', $root, 'add', '--', $approvedList)
+        Invoke-Checked 'git' @('-C', $root, 'commit', '-q', '-m', "Approve own jars for $Version", '--', $approvedList)
+    }
+}
+
 $lite = Get-Content -LiteralPath (Join-Path $dist 'manifest-lite.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 $bySource = $lite.files | Group-Object source | ForEach-Object { "$($_.Name) $($_.Count)" }
 Write-Host "manifest-lite.json: $($lite.files.Count) files ($($bySource -join ', ')), whole pack: $($lite.managed -contains 'mods/')"
 $manual = @($lite.files | Where-Object availability -eq 'manual')
 if ($manual) {
+    Undo-DryRunApprovals
     Write-Host ""
     Write-Host "Stopped: $($manual.Count) file(s) have no permitted download source, so players couldn't install the pack:" -ForegroundColor Yellow
     $manual | ForEach-Object { Write-Host ("  {0}  ({1})" -f $_.path, $_.reason) }
-    Write-Host "Give each one an official source (CurseForge with downloads allowed, Modrinth, or an approved own jar), or remove it from the pack, then run again."
+    Write-Host "These are third-party mods CurseForge blocks for other launchers and Modrinth doesn't have. Install them through"
+    Write-Host "the CurseForge app, swap them for a Modrinth build, or remove them from the pack, then run again."
     Write-Host "Bundle kept for inspection: $dist"
     exit 1
 }
 
+# The launcher in the release is the one at HEAD of this repo: what was tested is what ships.
+if (-not $Commit) { $Commit = (& git -C $root rev-parse HEAD).Trim() }
+$dirty = & git -C $root status --porcelain -- src tools
+if ($dirty) { Write-Warning "Uncommitted launcher changes are NOT in this release (it builds commit $Commit)." }
+
+if ($Test) {
+    Step 'Building the TEST launcher (two identical builds)'
+    $launcher = Join-Path $work 'launcher'
+    $build = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'Build-Launcher.ps1'),
+        '-OutputDirectory', $launcher, '-Channel', 'test')
+    if ($SignThumbprint) { $build += @('-SignThumbprint', $SignThumbprint) }
+    if ((& git -C $root rev-parse HEAD).Trim() -ne $Commit) { throw 'Build-Launcher builds HEAD; check out the commit you want first.' }
+    Invoke-Checked 'powershell' $build
+
+    Step 'Validating the release'
+    $stage = Join-Path $work 'stage'
+    New-Item -ItemType Directory $stage | Out-Null
+    Copy-Item -LiteralPath (Join-Path $dist 'manifest-full.json'), (Join-Path $dist 'manifest-full.json.sha256'),
+        (Join-Path $dist 'manifest-lite.json'), (Join-Path $dist 'manifest-lite.json.sha256') -Destination $stage
+    Get-ChildItem -LiteralPath (Join-Path $dist "sync-assets\$Version") -File | Copy-Item -Destination $stage
+    Invoke-Checked 'dotnet' @('run', '--project', (Join-Path $root 'tools\WzSync.Release'), '--configuration', 'Release', '--',
+        $stage, $Version, '--repository', $Repository)
+    $files = @(Get-ChildItem -LiteralPath $stage -File) + @(Get-ChildItem -LiteralPath $launcher -File)
+    $size = ($files | Measure-Object Length -Sum).Sum
+    Write-Host ("{0} files, {1:N0} MB to upload" -f $files.Count, ($size / 1MB))
+    if ($DryRun) { Undo-DryRunApprovals; Write-Host ""; Write-Host "Dry run finished. Nothing was uploaded." -ForegroundColor Green; exit 0 }
+
+    Step "Publishing $Version on $Repository"
+    Invoke-Checked 'git' @('-C', $root, 'push', '-q', $remoteName, "$($Commit):refs/heads/$((& git -C $root rev-parse --abbrev-ref HEAD).Trim())")
+    if (-not $Notes) { $Notes = "TEST release $Version." }
+    $notesText = "$Notes`n`nTEST channel: WzSync.App-TEST.exe and the whole Lite pack. Launcher commit $Commit. Built by tools/release/Publish-LitePack.ps1 -Test."
+    Invoke-Checked 'gh' (@('release', 'create', $Version, '--repo', $Repository, '--target', $Commit, '--title', "TEST $Version",
+        '--notes', $notesText, '--latest') + @($files | ForEach-Object FullName))
+
+    Step 'Checking the latest links'
+    foreach ($asset in 'manifest-lite.json', 'WzSync.App-TEST.exe.sha256') {
+        $request = [Net.HttpWebRequest]::Create("https://github.com/$Repository/releases/latest/download/$asset")
+        $request.AllowAutoRedirect = $false; $request.Method = 'HEAD'
+        $response = $request.GetResponse(); $location = $response.Headers['Location']; $response.Close()
+        if ($location -notlike "*/releases/download/$Version/$asset") { throw "latest/$asset points to $location, not $Version." }
+        Write-Host "  latest/$asset -> $Version"
+    }
+    Write-Host ""
+    Write-Host "Published TEST $Version. TEST launchers offer the launcher update and the pack update the next time they check." -ForegroundColor Green
+    exit 0
+}
+
 Step 'Validating and staging the release'
+if (-not $DryRun) { Invoke-Checked 'git' @('-C', $root, 'push', '-q', $remoteName, "$($Commit):refs/heads/ariel/launcher-work") }
 $stage = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'New-PackRelease.ps1'),
     '-BuilderOutput', $dist, '-Tag', $Version, '-Commit', $Commit, '-Repository', $Repository)
+if ($Notes) { $stage += @('-Title', "Wars & Zombies Sync - $Version - $Notes") }
 if ($DryRun) { $stage += '-DryRun' }
-Invoke-Checked 'powershell' $stage
+try { Invoke-Checked 'powershell' $stage } finally { Undo-DryRunApprovals }
 if ($DryRun) { Write-Host ""; Write-Host "Dry run finished. Nothing was uploaded." -ForegroundColor Green; exit 0 }
 
 if ($Publish) {
     Step 'Publishing'
     Invoke-Checked 'gh' @('release', 'edit', $Version, '--repo', $Repository, '--draft=false', '--latest')
-    Write-Host "Published $Version. Launchers pick it up the next time they open. To pull it back: gh release edit $Version --repo $Repository --draft=true" -ForegroundColor Green
+    Write-Host "Published $Version. Launchers pick it up the next time they check. To pull it back: gh release edit $Version --repo $Repository --draft=true" -ForegroundColor Green
 } else {
     Write-Host "Draft $Version is ready. Publish it with: gh release edit $Version --repo $Repository --draft=false --latest" -ForegroundColor Green
 }

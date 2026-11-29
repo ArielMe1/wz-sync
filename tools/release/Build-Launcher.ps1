@@ -1,12 +1,20 @@
+# Builds the launcher twice from a clean copy of HEAD and checks both builds are identical. Works in Windows
+# PowerShell 5.1 and PowerShell 7. -Channel test makes a TEST build (WzSync.App-TEST.exe, updates from the fork).
+# -SignThumbprint (or the WZ_SIGN_THUMBPRINT variable) signs the exe with that code-signing certificate from the
+# current user's certificate store after the builds are compared; the checksum is of the signed file.
 param(
     [Parameter(Mandatory)]
-    [string] $OutputDirectory
+    [string] $OutputDirectory,
+    [ValidateSet('', 'test')] [string] $Channel = '',
+    [string] $SignThumbprint = $env:WZ_SIGN_THUMBPRINT,
+    [string] $TimestampServer = 'http://timestamp.digicert.com'
 )
 
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 
-if (-not $IsWindows) { throw 'The WPF release build requires Windows.' }
+if ($PSVersionTable.PSEdition -eq 'Core' -and -not $IsWindows) { throw 'The WPF release build requires Windows.' }
+$assetName = if ($Channel -eq 'test') { 'WzSync.App-TEST.exe' } else { 'WzSync.App.exe' }
 $destination = [IO.Path]::GetFullPath($OutputDirectory)
 if (Test-Path -LiteralPath $destination) { throw 'Use a new launcher output directory.' }
 
@@ -14,7 +22,7 @@ $repository = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).Path
 $commit = (& git -C $repository rev-parse --verify HEAD).Trim()
 if ($commit -notmatch '\A[0-9a-f]{40}\z') { throw 'Cannot identify the launcher commit.' }
 
-$work = [IO.Directory]::CreateTempSubdirectory('wz-sync-build-')
+$work = [IO.Directory]::CreateDirectory((Join-Path ([IO.Path]::GetTempPath()) ('wz-sync-build-' + [guid]::NewGuid().ToString('N'))))
 try {
     $archive = Join-Path $work.FullName 'source.zip'
     & git -C $repository archive --format=zip "--output=$archive" $commit
@@ -32,6 +40,7 @@ try {
                 '-p:DebugType=None', '-p:DebugSymbols=false', '-p:ContinuousIntegrationBuild=true',
                 "-p:SourceRevisionId=$commit", "-p:PathMap=$source=/_/"
             )
+            if ($Channel) { $publishArgs += "-p:WzChannel=$Channel" }
             & dotnet @publishArgs | Out-Host
 
             $files = @(Get-ChildItem -LiteralPath $output -Force)
@@ -52,15 +61,29 @@ try {
 
     if (Test-Path -LiteralPath $destination) { throw 'The launcher output directory already exists.' }
     [void][IO.Directory]::CreateDirectory($destination)
-    [IO.File]::Copy($published[0].FullName, (Join-Path $destination 'WzSync.App.exe'), $false)
-    $checksum = Join-Path $destination 'WzSync.App.exe.sha256'
-    $stream = [IO.File]::Open($checksum, [IO.FileMode]::CreateNew)
-    try { $stream.Write([Text.Encoding]::ASCII.GetBytes("$first  WzSync.App.exe" + [char]10)) }
-    finally { $stream.Dispose() }
-
+    $exe = Join-Path $destination $assetName
+    [IO.File]::Copy($published[0].FullName, $exe, $false)
     Write-Host "Reproducible Windows x64 launcher at $commit ($($published[0].Length) bytes): $first"
+
+    $final = $first
+    if ($SignThumbprint) {
+        $certificate = Get-ChildItem -LiteralPath Cert:\CurrentUser\My -CodeSigningCert |
+            Where-Object Thumbprint -eq $SignThumbprint.Replace(' ', '').ToUpperInvariant() | Select-Object -First 1
+        if (-not $certificate) { throw "No code-signing certificate $SignThumbprint in Cert:\CurrentUser\My." }
+        $signature = Set-AuthenticodeSignature -LiteralPath $exe -Certificate $certificate -HashAlgorithm SHA256 `
+            -TimestampServer $TimestampServer -IncludeChain NotRoot
+        if ($signature.Status -ne 'Valid') { throw "Signing failed: $($signature.Status) $($signature.StatusMessage)" }
+        $final = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+        Write-Host "Signed by $($certificate.Subject); signed file SHA-256: $final"
+    } else {
+        Write-Host "Not signed: no code-signing certificate configured (WZ_SIGN_THUMBPRINT)."
+    }
+    $bytes = [Text.Encoding]::ASCII.GetBytes("$final  $assetName" + [char]10)
+    $stream = [IO.File]::Open("$exe.sha256", [IO.FileMode]::CreateNew)
+    try { $stream.Write($bytes, 0, $bytes.Length) }
+    finally { $stream.Dispose() }
     if ($env:GITHUB_OUTPUT) {
-        [IO.File]::AppendAllText($env:GITHUB_OUTPUT, "sha256=$first" + [char]10)
+        [IO.File]::AppendAllText($env:GITHUB_OUTPUT, "sha256=$final" + [char]10)
     }
 }
 finally {
