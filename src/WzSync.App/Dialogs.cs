@@ -22,7 +22,7 @@ internal static class Dialogs
         var result = false;
         var dialog = new Window
         {
-            Title = title, Width = 460, SizeToContent = SizeToContent.Height, CanResize = false,
+            Title = title, Icon = owner.Icon, Width = 460, SizeToContent = SizeToContent.Height, CanResize = false,
             WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false,
             Background = owner.FindResource("Paper") as IBrush, FontFamily = owner.FontFamily, FontSize = 13
         };

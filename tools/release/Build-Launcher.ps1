@@ -49,18 +49,21 @@ function Get-Sha256([string] $path) { (Get-FileHash -LiteralPath $path -Algorith
 
 # A macOS .app around the published program: Info.plist, the program, then an ad-hoc signature (an unsigned arm64 program
 # doesn't run). Zipped deterministically (sorted entries, fixed dates, fixed modes), so the same source gives the same zip.
-function New-MacBundle([string] $program, [string] $folder, [string] $zip) {
+function New-MacBundle([string] $program, [string] $folder, [string] $zip, [string] $icon) {
     $bundle = Join-Path $folder $bundleName
     $macos = Join-Path $bundle 'Contents/MacOS'
     [void][IO.Directory]::CreateDirectory($macos)
     Copy-Item -LiteralPath $program -Destination (Join-Path $macos 'WzSync.App')
     & chmod 755 (Join-Path $macos 'WzSync.App')
+    $resources = [IO.Directory]::CreateDirectory((Join-Path $bundle 'Contents/Resources')).FullName
+    Copy-Item -LiteralPath $icon -Destination (Join-Path $resources 'AppIcon.icns')
     $plist = @'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
   <key>CFBundleExecutable</key><string>WzSync.App</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundleIdentifier</key><string>com.warsandzombies.sync</string>
   <key>CFBundleName</key><string>Wars &amp; Zombies Sync</string>
   <key>CFBundleDisplayName</key><string>Wars &amp; Zombies Sync</string>
@@ -127,7 +130,7 @@ try {
             }
             if ($mac) {
                 $zip = Join-Path $work.FullName "$build.zip"
-                $program = New-MacBundle $files[0].FullName (Join-Path $work.FullName "$build-bundle") $zip
+                $program = New-MacBundle $files[0].FullName (Join-Path $work.FullName "$build-bundle") $zip (Join-Path $source 'src/WzSync.App/Assets/AppIcon.icns')
                 [pscustomobject]@{ Asset = $zip; Program = $program }
             } else {
                 [pscustomobject]@{ Asset = $files[0].FullName; Program = $files[0].FullName }

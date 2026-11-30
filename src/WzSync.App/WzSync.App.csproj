@@ -7,6 +7,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
+    <!-- The W&Z logo (owner's pick, 30.11.2026); made by tools/icon/Make-Icons.ps1. The Mac app's icon is AppIcon.icns. -->
+    <ApplicationIcon>Assets/icon.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia" Version="11.3.23" />
@@ -16,6 +18,7 @@
     <PackageReference Include="Avalonia.Controls.DataGrid" Version="11.3.13" />
   </ItemGroup>
   <ItemGroup>
+    <AvaloniaResource Include="Assets/icon.png" />
     <EmbeddedResource Include="Standalone/lite-import.json" LogicalName="WzStandalone.lite-import.json" />
     <EmbeddedResource Include="Standalone/optional-mods.json" LogicalName="WzStandalone.optional-mods.json" />
     <ProjectReference Include="../WzSync.Core/WzSync.Core.csproj" />

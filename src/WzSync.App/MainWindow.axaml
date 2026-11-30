@@ -2,7 +2,7 @@
         xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:app="clr-namespace:WzSync.App"
-        Title="Wars &amp; Zombies Sync" Width="976" Height="600" MinWidth="900" MinHeight="560"
+        Title="Wars &amp; Zombies Sync" Icon="/Assets/icon.png" Width="976" Height="600" MinWidth="900" MinHeight="560"
         WindowStartupLocation="CenterScreen" Background="{DynamicResource Paper}" Foreground="{DynamicResource Ink}"
         FontFamily="{StaticResource BodyFont}" FontSize="13" UseLayoutRounding="True">
 
