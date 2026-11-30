@@ -317,6 +317,8 @@ $(if ($Notes) { $Notes } else { "Pack update $Version." })
 
 **Still on the old launcher?** That's the window that says "Get your pack ready" and lists CurseForge profiles. It can't install this release. Download **WzSync.App.exe** below once, put it in a folder you can write to (Downloads or Desktop) and open it. It installs the whole pack in its own folder and keeps itself and the pack up to date from now on. Prefer CurseForge? The /client_pack zip has the same files.
 
+**On a Mac or Linux?** Download **WzSync.App-macos-arm64.zip** (Apple silicon Macs), **WzSync.App-macos-x64.zip** (Intel Macs) or **WzSync.App-linux-x64** below, once. Mac: unzip, move the app to Applications, then right-click it and choose **Open** the first time. Linux: ``chmod +x WzSync.App-linux-x64`` and run it. The official Minecraft Launcher must be installed. [Details](https://github.com/Flinterino/wz-sync#download-and-verify)
+
 Pack release ${Version}: $($lite.files.Count) files, the same as the CurseForge pack. Launcher commit $Commit.
 "@
 [IO.File]::WriteAllText($notesFile, $releaseNotes, (New-Object Text.UTF8Encoding($false)))
