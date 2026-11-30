@@ -73,19 +73,37 @@ public partial class MainWindow
         });
     }
 
+    // Java 21 for the NeoForge installer: the Minecraft Launcher's own, the one the player chose before, or one installed
+    // the usual way on macOS/Linux. Only then ask, and remember the answer.
     private async Task<string?> FindOrPickJavaAsync()
     {
-        var java = GameInstall.FindLauncherJava();
+        var java = GameInstall.FindLauncherJava()
+            ?? (settings.JavaPath is { } chosen && File.Exists(chosen) ? chosen : null)
+            ?? GamePlatform.FindSystemJava21();
         if (java != null) return java;
         await Dialogs.InformAsync(this, "Open the official Minecraft Launcher and start Minecraft 1.21.1 once, so it downloads Java 21. Or choose Java 21 yourself on the next screen.");
         var names = GamePlatform.JavaFileNames;
         var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
             Title = $"Choose Java 21 ({string.Join(" or ", names)})", AllowMultiple = false,
-            FileTypeFilter = [new FilePickerFileType("Java executable") { Patterns = names.ToArray() }]
+            // macOS and Linux name it plain "java", with no extension a file filter could match.
+            FileTypeFilter = OperatingSystem.IsWindows() ? [new FilePickerFileType("Java executable") { Patterns = names.ToArray() }] : null
         });
-        return files.Count == 0 ? null : files[0].TryGetLocalPath();
+        if (files.Count == 0 || files[0].TryGetLocalPath() is not { } picked) return null;
+        settings = settings with { JavaPath = picked };
+        SaveSettings();
+        return picked;
     }
+
+    // Play and Install both need NeoForge in the official launcher's folder; say so plainly when it is missing.
+    private async Task<string?> JavaForMissingLoaderAsync()
+    {
+        await Dialogs.InformAsync(this, $"NeoForge 21.1.265 isn't in your Minecraft folder yet ({LoaderFolder}). " +
+            "The NeoForge installer opens next: choose Install client, keep the folder it shows and press OK.");
+        return await FindOrPickJavaAsync();
+    }
+
+    private static string LoaderFolder => Path.Combine(StandaloneSetup.OfficialRoot, "versions", LiteInstance.LoaderVersion);
 
     private async Task InstallLoaderAsync(string java, CancellationToken token)
     {
@@ -97,7 +115,8 @@ public partial class MainWindow
         using var process = await OfficialNeoForgeInstaller.StartAsync(java, cache, token);
         await process.WaitForExitAsync(token);
         if (!HasLoader)
-            throw new InvalidDataException("NeoForge 21.1.265 was not found in the Minecraft folder. Run Install again and choose Install client.");
+            throw new InvalidDataException($"NeoForge 21.1.265 was not found in {LoaderFolder}. Press Play (or Install) again: " +
+                "when the NeoForge installer opens, choose Install client and keep the Minecraft folder it shows.");
     }
 
     /// <summary>Play: write the profile (with the chosen memory) and open the official Minecraft Launcher.</summary>
@@ -111,7 +130,7 @@ public partial class MainWindow
             return;
         }
         string? java = null;
-        if (!HasLoader && (java = await FindOrPickJavaAsync()) == null) return;
+        if (!HasLoader && (java = await JavaForMissingLoaderAsync()) == null) return;
         await RunOperationAsync(Step.Play, "Opening the Minecraft Launcher", "Preparing the Wars & Zombies profile.", false, async token =>
         {
             if (java != null) await InstallLoaderAsync(java, token);

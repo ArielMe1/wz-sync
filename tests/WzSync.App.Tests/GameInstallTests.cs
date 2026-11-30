@@ -6,6 +6,35 @@ namespace WzSync.App.Tests;
 
 public sealed class GameInstallTests
 {
+    [Fact]
+    public void A_Java_21_installed_the_usual_way_is_found_on_macOS_and_Linux()
+    {
+        var home = Directory.CreateTempSubdirectory("wz-java-").FullName;
+        try
+        {
+            string Jdk(string folder, string version)
+            {
+                Directory.CreateDirectory(Path.Combine(folder, "bin"));
+                File.WriteAllText(Path.Combine(folder, "bin", "java"), "");
+                File.WriteAllText(Path.Combine(folder, "release"), $"IMPLEMENTOR=\"Eclipse Adoptium\"\nJAVA_VERSION=\"{version}\"\n");
+                return Path.Combine(folder, "bin", "java");
+            }
+            // Temurin's Mac layout: <name>.jdk/Contents/Home. Only the Java 21 one counts.
+            var macJdks = Path.Combine(home, "Library", "Java", "JavaVirtualMachines");
+            var mac17 = Jdk(Path.Combine(macJdks, "temurin-17.jdk", "Contents", "Home"), "17.0.12");
+            var mac21 = Jdk(Path.Combine(macJdks, "temurin-21.jdk", "Contents", "Home"), "21.0.5");
+            var onMac = GamePlatform.SystemJavaHomes(GamePlatform.Kind.MacOS, home, null).Select(GamePlatform.Java21In).ToArray();
+            Assert.Contains(mac21, onMac);
+            Assert.DoesNotContain(mac17, onMac);
+            var linux21 = Jdk(Path.Combine(home, ".jdks", "jdk-21"), "21");
+            Assert.Contains(linux21, GamePlatform.SystemJavaHomes(GamePlatform.Kind.Linux, home, null).Select(GamePlatform.Java21In));
+            Assert.Equal(mac21, GamePlatform.Java21In(GamePlatform.SystemJavaHomes(GamePlatform.Kind.Linux, home,
+                Path.Combine(macJdks, "temurin-21.jdk", "Contents", "Home")).First()));   // JAVA_HOME first
+            Assert.Empty(GamePlatform.SystemJavaHomes(GamePlatform.Kind.Windows, home, Path.Combine(home, ".jdks", "jdk-21")));
+        }
+        finally { Directory.Delete(home, true); }
+    }
+
     [Theory]
     [InlineData(31, 23, 10)]   // this PC: slider stops at RAM - 8, recommended 2/3 capped at 10
     [InlineData(16, 8, 8)]     // the recommendation never passes the slider's end

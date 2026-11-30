@@ -65,6 +65,42 @@ internal static class GamePlatform
     internal static string? FindLauncherJava() =>
         LauncherJavaCandidates(Current, MinecraftRoot, LocalAppData, RuntimeInformation.OSArchitecture).FirstOrDefault(File.Exists);
 
+    /// <summary>A Java 21 installed the usual way on macOS (Temurin, Zulu, Oracle: /Library/Java/JavaVirtualMachines) or
+    /// Linux (/usr/lib/jvm), or JAVA_HOME: a Java home whose release file says JAVA_VERSION="21…". Windows keeps asking.</summary>
+    internal static string? FindSystemJava21() =>
+        SystemJavaHomes(Current, Home, Environment.GetEnvironmentVariable("JAVA_HOME")).Select(Java21In).FirstOrDefault(java => java != null);
+
+    internal static IEnumerable<string> SystemJavaHomes(Kind kind, string home, string? javaHome)
+    {
+        if (kind == Kind.Windows) yield break;
+        if (!string.IsNullOrEmpty(javaHome)) yield return javaHome;
+        string[] roots = kind == Kind.MacOS
+            ? ["/Library/Java/JavaVirtualMachines", Path.Combine(home, "Library", "Java", "JavaVirtualMachines")]
+            : ["/usr/lib/jvm", "/usr/lib64/jvm", "/opt/java", Path.Combine(home, ".jdks")];
+        foreach (var root in roots)
+        {
+            string[] homes;
+            try { homes = Directory.Exists(root) ? Directory.GetDirectories(root).Order(StringComparer.Ordinal).ToArray() : []; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
+            foreach (var candidate in homes)
+                yield return kind == Kind.MacOS && Directory.Exists(Path.Combine(candidate, "Contents", "Home"))
+                    ? Path.Combine(candidate, "Contents", "Home") : candidate;
+        }
+    }
+
+    /// <summary>bin/java of a Java home whose release file says it is Java 21, else null.</summary>
+    internal static string? Java21In(string javaHome)
+    {
+        try
+        {
+            var release = Path.Combine(javaHome, "release");
+            var java = Path.Combine(javaHome, "bin", "java");
+            if (!File.Exists(release) || !File.Exists(java)) return null;
+            return File.ReadLines(release).Any(line => line.StartsWith("JAVA_VERSION=\"21", StringComparison.Ordinal)) ? java : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+    }
+
     /// <summary>Java's file names on this platform, for the "choose Java 21 yourself" picker and its check.</summary>
     internal static IReadOnlyList<string> JavaFileNames =>
         Current == Kind.Windows ? ["java.exe", "javaw.exe"] : ["java"];
