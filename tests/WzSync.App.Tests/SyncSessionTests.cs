@@ -147,6 +147,26 @@ public sealed class SyncSessionTests : IDisposable
     public void Mod_page_belongs_to_the_selected_provider(string source, string url, bool allowed) =>
         Assert.Equal(allowed, PublicLinks.GetModPage(source, new Uri(url)) != null);
 
+    [Fact]
+    public async Task On_macOS_and_Linux_the_Windows_tool_programs_are_left_out()
+    {
+        const string ffmpeg = "vista_ffmpeg_bin/ffmpeg.exe";
+        var manifest = ManifestParser.Parse($$"""
+            {"schema":1,"pack":"lite","version":"test-v1","minecraft":"1.21.1","loader":"neoforge-21.1.265","managed":["mods/","{{ffmpeg}}"],"files":[
+              {"path":"{{ffmpeg}}","sha256":"{{ManagedPolicy.PinnedFiles[ffmpeg]}}","size":1,"source":"github","url":"https://github.com/Flinterino/wz-sync/releases/download/test-v1/{{ManagedPolicy.PinnedFiles[ffmpeg]}}.exe","page":null,"availability":"download","reason":null}]}
+            """);
+        var session = new SyncSession((_, _) => Task.FromResult(manifest), downloader);
+        session.Select(root, PackChoice.Lite);
+        try
+        {
+            SyncSession.OnWindows = () => true;
+            Assert.Contains((await session.CheckAsync(default)).Entries, entry => entry.Path == ffmpeg && entry.Action == PlanAction.Add);
+            SyncSession.OnWindows = () => false;
+            Assert.DoesNotContain((await session.CheckAsync(default)).Entries, entry => entry.Path == ffmpeg);
+        }
+        finally { SyncSession.OnWindows = OperatingSystem.IsWindows; }
+    }
+
     private SyncSession Session(bool manual = false)
     {
         var session = new SyncSession((pack, _) => Task.FromResult(Manifest(pack, manual)), downloader);

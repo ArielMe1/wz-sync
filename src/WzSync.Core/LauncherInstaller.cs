@@ -59,7 +59,7 @@ public static class LauncherInstaller
         DeleteDirectory(unpacked);
         try
         {
-            Unpack(stagedZip, unpacked, Path.GetFileName(bundle));
+            Unpack(stagedZip, unpacked);
             var program = Path.Combine(unpacked, "Contents", "MacOS", ReleaseManifestClient.BundleExecutable);
             RequireRegularFile(program);
             if (ReleaseManifestClient.HashFile(program) != executableSha)
@@ -89,14 +89,19 @@ public static class LauncherInstaller
     }
 
     /// <summary>
-    /// Unpacks the bundle zip into <paramref name="destination"/>. The zip holds one folder named like the bundle; every
-    /// entry must stay inside it, and the unpacked size is capped.
+    /// Unpacks the bundle zip into <paramref name="destination"/>. The zip holds exactly one top folder, the .app bundle
+    /// (its name may differ from the installed one, which a player may have renamed); every entry must stay inside it,
+    /// and the unpacked size is capped.
     /// </summary>
-    private static void Unpack(string zip, string destination, string bundleName)
+    private static void Unpack(string zip, string destination)
     {
         using var archive = ZipFile.OpenRead(zip);
         long total = 0;
         var root = Path.GetFullPath(destination) + Path.DirectorySeparatorChar;
+        var first = archive.Entries.FirstOrDefault()?.FullName.Replace('\\', '/') ?? "";
+        var bundleName = first.Contains('/') ? first[..first.IndexOf('/')] : "";
+        if (bundleName.Length <= 4 || !bundleName.EndsWith(".app", StringComparison.Ordinal))
+            throw new InvalidDataException("The launcher download holds no app bundle.");
         foreach (var entry in archive.Entries)
         {
             var name = entry.FullName.Replace('\\', '/');

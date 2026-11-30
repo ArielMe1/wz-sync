@@ -45,6 +45,8 @@ try {
                 '--self-contained', 'true', '--output', $output, '-p:PublishSingleFile=true',
                 '-p:IncludeNativeLibrariesForSelfExtract=true', '-p:PublishReadyToRun=false',
                 '-p:DebugType=None', '-p:DebugSymbols=false', '-p:ContinuousIntegrationBuild=true',
+                # No build servers that outlive the build: they would keep files in the work folder locked.
+                '-nodeReuse:false', '-p:UseSharedCompilation=false',
                 "-p:SourceRevisionId=$launcherId", "-p:PathMap=$source=/_/"
             )
             if ($Channel) { $publishArgs += "-p:WzChannel=$Channel" }
@@ -97,6 +99,7 @@ finally {
     $resolved = (Resolve-Path -LiteralPath $work.FullName).Path
     if ($resolved -ceq $work.FullName -and (Split-Path -Parent $resolved) -ceq $work.Parent.FullName -and
         (Split-Path -Leaf $resolved).StartsWith('wz-sync-build-', [StringComparison]::Ordinal)) {
-        Remove-Item -LiteralPath $resolved -Recurse
+        try { Remove-Item -LiteralPath $resolved -Recurse -Force }
+        catch { Write-Warning "Could not remove the temporary build folder $resolved ($($_.Exception.Message)); the launcher is built." }
     }
 }

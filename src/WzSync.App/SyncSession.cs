@@ -13,9 +13,14 @@ internal sealed class SyncSession(Func<PackChoice, CancellationToken, Task<SyncM
     /// <summary>Narrows a verified release manifest before planning (the player's turned-off optional mods). Never widens it.</summary>
     internal Func<SyncManifest, SyncManifest>? ManifestFilter { get; set; }
 
+    /// <summary>The pinned tool files (ffmpeg, ffprobe, yt-dlp) are Windows programs; on macOS and Linux they are left out
+    /// and the mods fetch their own builds. A seam for tests.</summary>
+    internal static Func<bool> OnWindows { get; set; } = OperatingSystem.IsWindows;
+
     private SyncManifest Narrow(SyncManifest manifest)
     {
         var narrowed = ManifestFilter?.Invoke(manifest) ?? manifest;
+        if (!OnWindows()) narrowed = narrowed.Without(file => ManagedPolicy.PinnedFiles.ContainsKey(file.Path));
         if (narrowed.Version != manifest.Version || narrowed.Pack != manifest.Pack ||
             !narrowed.Managed.SequenceEqual(manifest.Managed) || narrowed.Files.Any(file => !manifest.Files.Contains(file)))
             throw new InvalidOperationException("A manifest filter may only leave files out.");

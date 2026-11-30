@@ -83,6 +83,43 @@ public sealed class LauncherPlatformTests
     }
 
     [Fact]
+    public void A_renamed_bundle_still_updates_and_a_second_top_folder_is_refused()
+    {
+        var root = Directory.CreateTempSubdirectory("wz-bundle-").FullName;
+        try
+        {
+            var bundle = Path.Combine(root, "My W&Z.app");   // the player renamed the app
+            var program = Path.Combine(bundle, "Contents", "MacOS", "WzSync.App");
+            Directory.CreateDirectory(Path.GetDirectoryName(program)!);
+            File.WriteAllText(program, "old launcher");
+            var newProgram = Encoding.UTF8.GetBytes("new launcher");
+            LauncherRelease Zip(params string[] extraEntries)
+            {
+                var zip = LauncherInstaller.DownloadPath(bundle);
+                File.Delete(zip);
+                using (var archive = ZipFile.Open(zip, ZipArchiveMode.Create))
+                {
+                    using (var entry = archive.CreateEntry("Wars & Zombies Sync.app/Contents/MacOS/WzSync.App").Open()) entry.Write(newProgram);
+                    foreach (var extra in extraEntries) using (var entry = archive.CreateEntry(extra).Open()) entry.Write("x"u8);
+                }
+                return new LauncherRelease("2026.11.30-lite.1", ReleaseManifestClient.HashFile(zip))
+                {
+                    Channel = LauncherChannel.Official.For(LauncherTarget.MacArm64),
+                    ExecutableSha256 = Convert.ToHexStringLower(SHA256.HashData(newProgram))
+                };
+            }
+
+            var twoBundles = Zip("Other.app/Contents/MacOS/WzSync.App");
+            Assert.Throws<InvalidDataException>(() => LauncherInstaller.InstallBundle(bundle, LauncherInstaller.DownloadPath(bundle), twoBundles));
+            Assert.Equal("old launcher", File.ReadAllText(program));
+
+            LauncherInstaller.InstallBundle(bundle, LauncherInstaller.DownloadPath(bundle), Zip());
+            Assert.Equal("new launcher", File.ReadAllText(program));
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
     public void A_zip_entry_outside_the_bundle_is_refused()
     {
         var root = Directory.CreateTempSubdirectory("wz-bundle-").FullName;
