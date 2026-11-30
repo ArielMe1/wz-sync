@@ -44,7 +44,7 @@ public static class SyncPlanner
         {
             desired.TryGetValue(path,out var file);
             if(current==null && file==null) continue;
-            // options.txt and config/defaultoptions/ come with a fresh install only: a player's own copy is never replaced.
+            // A player's own options.txt is never replaced or removed (releases don't ship it; earlier ones did).
             if(current!=null && ManagedPolicy.IsSeedOnly(path)) { entries.Add(new PlanEntry(path,PlanAction.Keep,current,file)); continue; }
             var action=file==null ? PlanAction.Remove : current==null ? PlanAction.Add : current.Matches(file) ? PlanAction.Keep : PlanAction.Update;
             entries.Add(new PlanEntry(path,action,current,file));

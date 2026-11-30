@@ -3,8 +3,10 @@ to match!").
 
 Picks files exactly like ProjectPrime's tools/wz_zips.ps1 builds the player zips, from the instance:
   config, kubejs, datapacks, resourcepacks, shaderpacks, .analoglib, vista_ffmpeg_bin (whole folders, recursively),
-  options.txt, vista_ffmpeg_sources.json, and diorama/config.json from the pack repo,
+  vista_ffmpeg_sources.json, and diorama/config.json from the pack repo,
   leaving out backups (.bak/.old/.orig) and the runtime caches config/livinghorizon/ and config/QuantifiedAPI/cache/.
+Never options.txt (owner, 30.11.2026): players keep their own settings. New players get the owner's options and keybinds
+from config/defaultoptions/, which the DefaultOptions mod turns into options.txt on the first start.
 vista_web_content_cache is an empty folder the launcher creates itself.
 
 Rows: the pinned tools (ffmpeg, ffprobe, yt-dlp) must match the launcher's pins. Resource packs, shaderpacks and datapacks
@@ -22,7 +24,7 @@ import sys
 from pathlib import Path
 
 DIRS = ['config', 'kubejs', 'datapacks', 'resourcepacks', 'shaderpacks', '.analoglib', 'vista_ffmpeg_bin', 'vista_web_content_cache']
-FILES = ['options.txt', 'vista_ffmpeg_sources.json']
+FILES = ['vista_ffmpeg_sources.json']
 SKIP = re.compile(r'\.(bak|old|orig)([_\-.\d]|$)|/config/livinghorizon/|/config/QuantifiedAPI/cache/', re.I)   # same as wz_zips.ps1
 OWNED = ('mods/', 'config/', 'kubejs/')
 APPROVAL = ('resourcepacks/', 'shaderpacks/', 'datapacks/')

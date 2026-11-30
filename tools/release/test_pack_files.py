@@ -27,8 +27,9 @@ class PackFilesTests(unittest.TestCase):
             for folder in ['datapacks', 'vista_web_content_cache']:
                 (root / folder).mkdir()
             chosen = pack_files.select(root, None)
+            # Never options.txt: players keep their own settings (owner, 30.11.2026).
             self.assertEqual(sorted(chosen), ['.analoglib/bin/yt-dlp.exe', 'config/a.toml', 'kubejs/startup_scripts/s.js',
-                                              'options.txt', 'resourcepacks/p.zip', 'shaderpacks/s.zip.txt',
+                                              'resourcepacks/p.zip', 'shaderpacks/s.zip.txt',
                                               'vista_ffmpeg_bin/ffmpeg.exe', 'vista_ffmpeg_sources.json'])
 
     def test_a_missing_ticked_folder_stops(self):
