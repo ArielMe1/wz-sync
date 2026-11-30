@@ -16,7 +16,10 @@ jobs:
             runtimes: win-x64
           - os: ubuntu-latest
             runtimes: linux-x64
+          # Apple silicon and Intel Macs: GitHub's Apple silicon runners are often all busy, so either gives a Mac result.
           - os: macos-latest
+            runtimes: osx-arm64 osx-x64
+          - os: macos-15-intel
             runtimes: osx-arm64 osx-x64
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -44,7 +47,7 @@ jobs:
       # Unofficial builds for testers (signed-in GitHub users can download them from the run page for a week).
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
-          name: launcher-${{ runner.os }}
+          name: launcher-${{ matrix.os }}
           path: ${{ runner.temp }}/wz-launcher/
           if-no-files-found: error
           retention-days: 7

@@ -120,6 +120,19 @@ class DraftTests(unittest.TestCase):
         self.run_attach()
         self.assertEqual(self.github.uploaded, [name for name in OUTPUTS if name != EXE])
 
+    def test_without_a_mac_build_the_release_still_gets_windows_and_linux(self):
+        # GitHub had no Mac runner free: the macOS job reported nothing and uploaded nothing.
+        for name in PROGRAMS:
+            (self.directory / name).unlink()
+            (self.directory / (name + ".sha256")).unlink()
+        self.run_attach({name: EXPECTED[name] for name in (EXE, LINUX)})
+        self.assertEqual(self.github.uploaded, [EXE, SIDECAR, LINUX, LINUX + ".sha256"])
+
+    def test_mac_files_without_their_build_hashes_are_refused(self):
+        with self.assertRaises(ReleaseError):
+            self.run_attach({name: EXPECTED[name] for name in (EXE, LINUX)})
+        self.assertEqual(self.github.uploaded, [])
+
     def test_every_platform_hash_is_required_and_checked(self):
         for name in FILES:
             with self.subTest(missing=name):

@@ -138,7 +138,12 @@ for ($i = 0; $i -lt 24 -and -not $run; $i++) {
 }
 if (-not $run) { throw "No release workflow run appeared for $Tag. Check Actions in $Repository." }
 & gh run watch $run --repo $Repository --exit-status
-$ok = $LASTEXITCODE -eq 0
+# What counts is the attach-draft job: the macOS job may not get a GitHub Mac runner, and the release goes out without it.
+$jobs = ((Invoke-Native gh @('run', 'view', $run, '--repo', $Repository, '--json', 'jobs')) -join "`n" | ConvertFrom-Json).jobs
+$ok = @($jobs | Where-Object { $_.name -eq 'attach-draft' -and $_.conclusion -eq 'success' }).Count -eq 1
+if ($ok -and @($jobs | Where-Object { $_.name -eq 'build-macos' -and $_.conclusion -eq 'success' }).Count -ne 1) {
+    Write-Warning "No Mac launcher in ${Tag}: the macOS build didn't run or failed (GitHub's Mac runners may all have been busy). Windows and Linux are attached; Mac players keep their launcher until the next release."
+}
 Write-Host ""
 Write-Host "Draft assets now:"
 # Format here, not in --jq: Windows PowerShell 5.1 splits arguments that hold double quotes.

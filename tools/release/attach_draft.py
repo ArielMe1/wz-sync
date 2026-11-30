@@ -28,6 +28,10 @@ LAUNCHERS = (
 EXE = LAUNCHERS[0][0]
 CHECKSUM = EXE + ".sha256"
 OUTPUTS = tuple(name for launcher, _, _ in LAUNCHERS for name in (launcher, launcher + ".sha256"))
+# Windows and Linux are in every release. The two macOS bundles come from one job, together or not at all: a release is
+# never held up when GitHub has no Mac runner free (Mac players then keep their launcher until the next release).
+REQUIRED = frozenset(("WzSync.App.exe", "WzSync.App-linux-x64"))
+MAC = frozenset(name for name, _, bundle in LAUNCHERS if bundle)
 BUNDLE_PROGRAM = re.compile(r"[^/]+\.app/Contents/MacOS/WzSync\.App")
 MAX_PROGRAM_BYTES = 512 * 1024**2
 TAG = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}")
@@ -97,13 +101,18 @@ def bundle_program_digest(zip_path):
 
 
 def verify_launcher(launcher, expected):
-    """expected: {launcher asset name: the SHA-256 its own build job reported}."""
-    if (set(expected) != {name for name, _, _ in LAUNCHERS}
+    """expected: {launcher asset name: the SHA-256 its own build job reported}. Returns the files to attach."""
+    names = set(expected)
+    if (not REQUIRED <= names or names - REQUIRED not in (set(), MAC)
             or not all(isinstance(value, str) and SHA256.fullmatch(value) for value in expected.values())):
         raise ReleaseError("The build did not supply a valid SHA-256 for every launcher.")
-    if launcher.is_symlink() or {path.name for path in launcher.iterdir()} != set(OUTPUTS):
+    outputs = tuple(name for launcher_name in OUTPUTS[::2] if launcher_name in names
+                    for name in (launcher_name, launcher_name + ".sha256"))
+    if launcher.is_symlink() or {path.name for path in launcher.iterdir()} != set(outputs):
         raise ReleaseError("The build artifact must contain just the launchers and their checksums.")
     for name, _, bundle in LAUNCHERS:
+        if name not in names:
+            continue
         asset, checksum = launcher / name, launcher / (name + ".sha256")
         if not regular_file(asset) or not regular_file(checksum) or asset.stat().st_size == 0:
             raise ReleaseError("The build artifact contains an invalid file.")
@@ -114,6 +123,7 @@ def verify_launcher(launcher, expected):
         if (checksum.stat().st_size != len(sidecar) or checksum.read_bytes() != sidecar
                 or digest_file(asset) != expected[name]):
             raise ReleaseError("The build artifact does not match its verified SHA-256.")
+    return outputs
 
 
 def check_draft_output(api, asset, local, temporary):
@@ -128,7 +138,7 @@ def attach(api, launcher, tag, commit, expected_hash, validate_bundle):
     if (not TAG.fullmatch(tag) or tag.endswith((".", ".lock")) or ".." in tag
             or not COMMIT.fullmatch(commit)):
         raise ReleaseError("The release must use a valid tag and known source commit.")
-    verify_launcher(launcher, expected_hash)
+    outputs = verify_launcher(launcher, expected_hash)
     if api.tag_commit(tag) != commit:
         raise ReleaseError("The release tag does not point to the built commit.")
 
@@ -144,7 +154,7 @@ def attach(api, launcher, tag, commit, expected_hash, validate_bundle):
         validate_bundle(bundle, tag)
 
         pending = []
-        for name in OUTPUTS:
+        for name in outputs:
             local = launcher / name
             if name not in assets:
                 pending.append(local)
@@ -265,7 +275,8 @@ def main():
         if os.environ.get("GITHUB_REPOSITORY") != REPOSITORY or os.environ.get("GITHUB_REF_TYPE") != "tag":
             raise ReleaseError("Run draft attachment only from a tag in Flinterino/wz-sync.")
         commit = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
-        expected = {name: os.environ[variable] for name, variable, _ in LAUNCHERS}
+        # A launcher whose build job reported no SHA-256 isn't attached (only the Mac pair may be missing).
+        expected = {name: os.environ[variable] for name, variable, _ in LAUNCHERS if os.environ.get(variable)}
         attach(GitHub(), Path(os.environ["LAUNCHER_DIRECTORY"]), os.environ["GITHUB_REF_NAME"],
                commit, expected, validate_bundle)
         print("Verified the approved draft bundle and its launcher assets. The release remains a draft.")

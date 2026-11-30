@@ -59,13 +59,16 @@ jobs:
           if-no-files-found: error
 
   # macOS: an app bundle per chip (Apple silicon, Intel), ad-hoc signed with codesign, zipped the same way every time.
+  # GitHub's Mac runners are sometimes all busy. Then this job fails or never starts, and the release goes out with the
+  # Windows and Linux launchers only (Mac players keep theirs until the next release): it never holds a release up.
   build-macos:
     if: github.repository == 'Flinterino/wz-sync'
     runs-on: macos-latest
     timeout-minutes: 30
+    continue-on-error: true
     outputs:
-      arm64: ${{ steps.arm64.outputs.sha256 }}
-      x64: ${{ steps.x64.outputs.sha256 }}
+      arm64: ${{ steps.done.outputs.arm64 }}
+      x64: ${{ steps.done.outputs.x64 }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -90,9 +93,15 @@ jobs:
           name: verified-launcher-macos
           path: ${{ runner.temp }}/wz-launcher/
           if-no-files-found: error
+      # Reported only once both bundles are built, compared and uploaded: half a Mac build reports nothing.
+      - id: done
+        env:
+          ARM64: ${{ steps.arm64.outputs.sha256 }}
+          X64: ${{ steps.x64.outputs.sha256 }}
+        run: printf 'arm64=%s\nx64=%s\n' "$ARM64" "$X64" >> "$GITHUB_OUTPUT"
 
   attach-draft:
-    if: github.repository == 'Flinterino/wz-sync'
+    if: always() && github.repository == 'Flinterino/wz-sync' && needs.build.result == 'success' && needs.build-linux.result == 'success'
     needs: [build, build-linux, build-macos]
     runs-on: ubuntu-latest
     timeout-minutes: 20
