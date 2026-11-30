@@ -27,6 +27,10 @@ jobs:
       - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
         with:
           global-json-file: global.json
+      # macOS's temp folder is under /var, a link to /private/var, and many tests compare paths under their temp folder
+      # with the real ones the app works with. Give them a temp folder with no link above it.
+      - if: runner.os == 'macOS'
+        run: echo "TMPDIR=$RUNNER_TEMP" >> "$GITHUB_ENV"
       - run: dotnet test tests/WzSync.Core.Tests --configuration Release
       # The window is drawn in memory (Avalonia headless), so the app tests run on every system.
       - run: dotnet test tests/WzSync.App.Tests --configuration Release

@@ -5,8 +5,41 @@ public sealed class ProfilePaths
     public string Root { get; }
     public ProfilePaths(string root)
     {
-        Root=Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+        var full=Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+        Root=OperatingSystem.IsWindows() ? full : AtRealParent(full);
         CheckRoot();
+    }
+
+    /// <summary>macOS and Linux keep system folders behind links: /var is /private/var on macOS (temp and app folders live
+    /// there), and /home is /var/home on Fedora Atomic and Bazzite. The folders above the chosen one are taken at their real
+    /// location; the chosen folder itself and everything inside it may still not be a link (CheckRoot, Resolve).
+    /// Windows is unchanged.</summary>
+    internal static string AtRealParent(string path)
+    {
+        var parent=Path.GetDirectoryName(path);
+        return parent==null ? path : Path.Combine(RealDirectory(parent),Path.GetFileName(path));
+    }
+
+    // What realpath(3) does, one link at a time: a link's text is walked from the link's folder (or from / when absolute),
+    // so links inside a link's target are followed too. A missing folder is left as given; the caller's checks refuse it.
+    private static string RealDirectory(string directory)
+    {
+        var current=Path.GetPathRoot(directory)!;
+        var pending=new Queue<string>(directory[current.Length..].Split('/',StringSplitOptions.RemoveEmptyEntries));
+        for(var links=0; pending.TryDequeue(out var part);)
+        {
+            if(part==".") continue;
+            if(part=="..") { current=Path.GetDirectoryName(current) ?? current; continue; }
+            var next=Path.Combine(current,part);
+            string? link;
+            try { link=new DirectoryInfo(next).LinkTarget; }
+            catch(Exception ex) when(ex is IOException or UnauthorizedAccessException) { return directory; }
+            if(link==null) { current=next; continue; }
+            if(++links>40) throw new InvalidDataException("Too many links in the folder path.");
+            if(link.StartsWith('/')) current="/";
+            pending=new Queue<string>(link.Split('/',StringSplitOptions.RemoveEmptyEntries).Concat(pending));
+        }
+        return current;
     }
     public void CheckRoot()
     {

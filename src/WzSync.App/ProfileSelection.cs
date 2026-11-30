@@ -47,9 +47,25 @@ internal static class ProfileSelection
 
     private static void RequireLocalDrive(string directory)
     {
+        var local = OperatingSystem.IsWindows() ? OnLocalWindowsDrive(directory) : OnLocalUnixMount(directory);
+        if (!local) throw new InvalidDataException("Choose an existing CurseForge profile on a local drive.");
+    }
+
+    private static bool OnLocalWindowsDrive(string directory)
+    {
         var drive = Path.GetPathRoot(directory);
-        if (!Path.IsPathFullyQualified(directory) || drive is not { Length: 3 } ||
-            !char.IsAsciiLetter(drive[0]) || drive[1] != ':' || new DriveInfo(drive).DriveType == DriveType.Network)
-            throw new InvalidDataException("Choose an existing CurseForge profile on a local drive.");
+        return Path.IsPathFullyQualified(directory) && drive is { Length: 3 } && char.IsAsciiLetter(drive[0]) && drive[1] == ':' &&
+            new DriveInfo(drive).DriveType != DriveType.Network;
+    }
+
+    // macOS and Linux have one folder tree: the folder's drive is the deepest mount point that holds it.
+    private static bool OnLocalUnixMount(string directory)
+    {
+        if (!Path.IsPathFullyQualified(directory)) return false;
+        var mount = DriveInfo.GetDrives()
+            .Where(drive => drive.Name == "/" || directory == drive.Name.TrimEnd('/') ||
+                directory.StartsWith(drive.Name.TrimEnd('/') + "/", StringComparison.Ordinal))
+            .MaxBy(drive => drive.Name.Length);
+        return mount is not { DriveType: DriveType.Network };
     }
 }
