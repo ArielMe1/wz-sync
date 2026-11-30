@@ -61,9 +61,12 @@ jobs:
   # macOS: an app bundle per chip (Apple silicon, Intel), ad-hoc signed with codesign, zipped the same way every time.
   # GitHub's Mac runners are sometimes all busy. Then this job fails or never starts, and the release goes out with the
   # Windows and Linux launchers only (Mac players keep theirs until the next release): it never holds a release up.
+  # Runs on an Intel Mac, which builds both chips' bundles: on 30.11.2026 GitHub's Apple silicon runners (macos-latest)
+  # gave no runner four times in a row while the Intel ones started at once. GitHub keeps macos-15-intel until about
+  # August 2027; switch to macos-latest before then.
   build-macos:
     if: github.repository == 'Flinterino/wz-sync'
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     timeout-minutes: 30
     continue-on-error: true
     outputs:

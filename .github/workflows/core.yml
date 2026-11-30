@@ -16,9 +16,8 @@ jobs:
             runtimes: win-x64
           - os: ubuntu-latest
             runtimes: linux-x64
-          # Apple silicon and Intel Macs: GitHub's Apple silicon runners are often all busy, so either gives a Mac result.
-          - os: macos-latest
-            runtimes: osx-arm64 osx-x64
+          # An Intel Mac builds both chips' bundles. GitHub's Apple silicon runners (macos-latest) gave no runner four times
+          # on 30.11.2026. macos-15-intel lasts until about August 2027; switch to macos-latest before then.
           - os: macos-15-intel
             runtimes: osx-arm64 osx-x64
     runs-on: ${{ matrix.os }}
