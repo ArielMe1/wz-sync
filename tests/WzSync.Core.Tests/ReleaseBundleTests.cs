@@ -92,6 +92,25 @@ public sealed class ReleaseBundleTests : IDisposable
         Assert.Throws<InvalidDataException>(() => ReleaseBundle.Validate(root, Tag));
     }
 
+    [Theory]
+    [InlineData(true)]    // shipped as a file
+    [InlineData(false)]   // only in the scope
+    public void Releases_never_ship_or_manage_options_txt(bool shipped)
+    {
+        // Owner, 30.11.2026: players keep their own settings; new players get them from config/defaultoptions/.
+        Fixture();
+        ChangeLite("\"config/sodium-options.json\"]", "\"config/sodium-options.json\",\"options.txt\"]");
+        if (shipped)
+        {
+            var name = OwnedHash + ".txt";
+            var row = $$"""{"path":"options.txt","sha256":"{{OwnedHash}}","size":{{OwnedBytes.Length}},"source":"github","url":"https://github.com/Flinterino/wz-sync/releases/download/{{Tag}}/{{name}}","page":null,"availability":"download","reason":null}""";
+            ChangeLite("\"files\":[", "\"files\":[" + row + ",");
+            File.WriteAllBytes(Path.Combine(root, name), OwnedBytes);
+        }
+        var result = Assert.Throws<InvalidDataException>(() => ReleaseBundle.Validate(root, Tag));
+        Assert.Contains("options.txt", result.Message);
+    }
+
     [Fact]
     public void Rejects_linked_payload_when_symlinks_are_supported()
     {

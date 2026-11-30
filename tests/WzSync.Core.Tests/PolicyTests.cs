@@ -87,6 +87,6 @@ public sealed class PolicyTests
         // Owner, 29.11.2026: releases match the CurseForge export ("I want these releases to match!").
         Assert.Equal(["mods/", "config/", "kubejs/", "resourcepacks/", "shaderpacks/", "datapacks/", ".analoglib/", "vista_ffmpeg_bin/",
             "options.txt", "vista_ffmpeg_sources.json", "diorama/config.json"], ManagedPolicy.Rules);
-        Assert.Equal(["options.txt", "config/defaultoptions/"], ManagedPolicy.SeedOnly);
+        Assert.Equal(["options.txt"], ManagedPolicy.SeedOnly);
     }
 }

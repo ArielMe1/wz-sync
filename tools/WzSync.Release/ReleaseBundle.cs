@@ -30,6 +30,10 @@ internal static class ReleaseBundle
                 ReadSmallFile(Take(inventory, name + ".sha256"), ReleaseManifestClient.MaximumChecksumBytes),
                 pack, tag, channel);
             if (manifest.Files.IsEmpty) throw new InvalidDataException("A release pack has no managed files.");
+            // Players' settings are theirs (owner, 30.11.2026): a release never ships or manages options.txt. New players
+            // get the owner's options and keybinds from config/defaultoptions/ through the DefaultOptions mod.
+            if (manifest.Managed.Contains("options.txt") || manifest.Files.Any(file => file.Path == "options.txt"))
+                throw new InvalidDataException("Releases never ship options.txt: players keep their own settings.");
             foreach (var row in manifest.Files.Where(file => file.Source == "github"))
             {
                 var extension = ManagedPolicy.AssetExtension(row.Path);

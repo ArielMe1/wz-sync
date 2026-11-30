@@ -208,8 +208,9 @@ if ($own.newly_approved) {
 }
 
 Step 'Shipping every file of the CurseForge export (owner: "I want these releases to match!")'
-# Same file set as the player zips (wz_zips.ps1): config, kubejs, datapacks, resourcepacks, shaderpacks, options.txt and the
-# runtime programs, minus backups and two runtime caches. options.txt and config/defaultoptions only reach fresh installs.
+# Same file set as the player zips (wz_zips.ps1): config, kubejs, datapacks, resourcepacks, shaderpacks and the runtime
+# programs, minus backups and two runtime caches. Never options.txt: players keep their own settings, and new players get
+# the owner's from config/defaultoptions/ (the DefaultOptions mod).
 $filesArgs = @('-I', (Join-Path $PSScriptRoot 'pack_files.py'), $dist, '--version', $Version, '--repository', $Repository,
     '--instance', $Instance, '--repo-overrides', (Join-Path $PackRepo 'pack-overrides'),
     '--pinned', (Join-Path $root 'src\WzSync.Core\pinned-files.tsv'), '--approved', $approvedList, '--approve',

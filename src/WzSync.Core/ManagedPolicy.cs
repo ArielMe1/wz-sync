@@ -22,12 +22,16 @@ public static class ManagedPolicy
     public static IReadOnlyList<string> ListedFolders { get; } =
         Array.AsReadOnly(new[] { "resourcepacks/", "shaderpacks/", "datapacks/", ".analoglib/", "vista_ffmpeg_bin/" });
 
-    /// <summary>Single files outside those folders that a release may ship.</summary>
+    /// <summary>Single files outside those folders that a release may ship. options.txt stays here only so earlier
+    /// releases and their backups still read: releases no longer ship it (the release validator refuses it).</summary>
     public static IReadOnlyList<string> ListedFiles { get; } =
         Array.AsReadOnly(new[] { "options.txt", "vista_ffmpeg_sources.json", "diorama/config.json" });
 
-    /// <summary>Shipped on a fresh install only: once a player has them they are never overwritten or removed.</summary>
-    public static IReadOnlyList<string> SeedOnly { get; } = Array.AsReadOnly(new[] { "options.txt", "config/defaultoptions/" });
+    /// <summary>A player's own copy is never overwritten or removed, even by an earlier release that still listed it.
+    /// (Owner, 30.11.2026: players' settings are theirs. New players get the owner's options and keybinds from
+    /// config/defaultoptions/, which the DefaultOptions mod copies only when options.txt is missing; those files update
+    /// like any other config.)</summary>
+    public static IReadOnlyList<string> SeedOnly { get; } = Array.AsReadOnly(new[] { "options.txt" });
 
     /// <summary>Every rule a manifest may use, for reference: owned folders, listed folders and listed files.</summary>
     public static IReadOnlyList<string> Rules { get; } =

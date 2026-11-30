@@ -38,15 +38,18 @@ public sealed class PlannerTests : IDisposable
         var plan=SyncPlanner.Create(new ProfilePaths(root),ManifestParser.Parse(ManifestTests.Json(Row("config/a.toml"),"\"config/\"")));
         Assert.Equal([("config/a.toml",PlanAction.Update),("config/sub/stale.json",PlanAction.Remove)],plan.Entries.Select(e=>(e.Path,e.Action)));
     }
-    [Fact] public void Options_ship_on_a_fresh_install_only()
+    [Fact] public void A_players_options_txt_is_never_touched_and_default_options_update_like_configs()
     {
-        var json=ManifestTests.Json(Row("options.txt")+","+Row("config/defaultoptions/keybindings.txt"),"\"options.txt\",\"config/\"");
-        var fresh=SyncPlanner.Create(new ProfilePaths(root),ManifestParser.Parse(json));
-        Assert.All(fresh.Entries,e=>Assert.Equal(PlanAction.Add,e.Action));
-        Write("options.txt","my keybinds"); Write("config/defaultoptions/keybindings.txt","mine"); Write("config/defaultoptions/extra.txt","mine too");
-        var update=SyncPlanner.Create(new ProfilePaths(root),ManifestParser.Parse(json));
-        Assert.Equal(3,update.Entries.Length);
-        Assert.All(update.Entries,e=>Assert.Equal(PlanAction.Keep,e.Action));
+        // Releases no longer ship options.txt (owner, 30.11.2026), so it isn't even looked at.
+        var current=ManifestTests.Json(Row("config/defaultoptions/keybindings.txt"),"\"config/\"");
+        Write("options.txt","my keybinds"); Write("config/defaultoptions/keybindings.txt","mine");
+        Assert.Equal([("config/defaultoptions/keybindings.txt",PlanAction.Update)],
+            SyncPlanner.Create(new ProfilePaths(root),ManifestParser.Parse(current)).Entries.Select(e=>(e.Path,e.Action)));
+        // An earlier release still listed it: the player's copy is kept all the same.
+        var earlier=ManifestTests.Json(Row("options.txt")+","+Row("config/defaultoptions/keybindings.txt"),"\"options.txt\",\"config/\"");
+        Assert.Equal([("config/defaultoptions/keybindings.txt",PlanAction.Update),("options.txt",PlanAction.Keep)],
+            SyncPlanner.Create(new ProfilePaths(root),ManifestParser.Parse(earlier)).Entries.Select(e=>(e.Path,e.Action)));
+        Assert.Equal("my keybinds",File.ReadAllText(System.IO.Path.Combine(root,"options.txt")));
     }
     [Fact] public void Listed_folders_never_touch_a_players_own_files()
     {

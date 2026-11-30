@@ -63,7 +63,7 @@ public sealed class TransactionTests : IDisposable
         var plan=SyncPlanner.Create(paths,new SyncManifest("full","v1",["options.txt","config/"],
             [File("options.txt","pack options"),File("config/defaultoptions/keybindings.txt","pack keys"),File("config/a.toml","new")]));
         await Engine().ApplyAsync(plan);
-        Assert.Equal("my keybinds",Read("options.txt")); Assert.Equal("mine",Read("config/defaultoptions/keybindings.txt"));
+        Assert.Equal("my keybinds",Read("options.txt")); Assert.Equal("pack keys",Read("config/defaultoptions/keybindings.txt"));
         Assert.Equal("new",Read("config/a.toml")); Assert.Null(Read("config/gone.json"));
     }
     private void Original()
