@@ -29,7 +29,12 @@
                 </ControlTemplate>
             </Setter>
         </Style>
-        <Style Selector="Slider.memory RepeatButton">
+        <Style Selector="Slider.memory /template/ RepeatButton">
+            <!-- Fluent's RepeatButton hugs its content; the track halves must fill what the Track gives them. -->
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+            <Setter Property="VerticalAlignment" Value="Stretch"/>
+            <Setter Property="MinWidth" Value="0"/>
+            <Setter Property="Padding" Value="0"/>
             <Setter Property="Template">
                 <ControlTemplate>
                     <Border Background="Transparent">
@@ -38,10 +43,10 @@
                 </ControlTemplate>
             </Setter>
         </Style>
-        <Style Selector="Slider.memory RepeatButton.fill /template/ Border#Bar">
+        <Style Selector="Slider.memory /template/ RepeatButton.fill /template/ Border#Bar">
             <Setter Property="Background" Value="{DynamicResource Accent}"/>
         </Style>
-        <Style Selector="Slider.memory RepeatButton.rest /template/ Border#Bar">
+        <Style Selector="Slider.memory /template/ RepeatButton.rest /template/ Border#Bar">
             <Setter Property="Background" Value="{DynamicResource Line}"/>
         </Style>
     </UserControl.Styles>

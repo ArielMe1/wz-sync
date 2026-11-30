@@ -142,7 +142,7 @@
                                 <DataTemplate><TextBlock Classes="gridText" Text="{Binding Path}" ToolTip.Tip="{Binding Path}"/></DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTemplateColumn Header="Current size" Width="104" MinWidth="104">
+                        <DataGridTemplateColumn Header="Current size" Width="116" MinWidth="116">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate><TextBlock Classes="gridText" Text="{Binding CurrentSize}"/></DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
@@ -227,7 +227,8 @@
                             <ItemsControl x:Name="OptionalList" Focusable="False">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <DockPanel Margin="0,4">
+                                        <!-- 3 px, not WPF's 4: Avalonia's bold title line is 2 px taller, so the rows match WPF's height. -->
+                                        <DockPanel Margin="0,3">
                                             <CheckBox DockPanel.Dock="Right" Classes="switch" VerticalAlignment="Center"
                                                       Margin="12,0,0,0" IsChecked="{Binding IsOn, Mode=OneWay}" IsEnabled="{Binding CanToggle}"
                                                       Tag="{Binding}" Click="OptionalToggle_Click"

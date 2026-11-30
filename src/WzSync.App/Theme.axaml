@@ -116,11 +116,49 @@
     </Style>
     <Style Selector="Button.link:disabled /template/ ContentPresenter#PART_ContentPresenter">
         <Setter Property="Opacity" Value="1"/>
+        <Setter Property="Background" Value="Transparent"/>
+    </Style>
+    <Style Selector="Button.link:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.link:pressed /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="Transparent"/>
+    </Style>
+
+    <!-- Review list: steel rows with a light rule between them, no column dividers (as the WPF list). -->
+    <Style Selector="DataGrid">
+        <Setter Property="Background" Value="{StaticResource Paper}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="HorizontalGridLinesBrush" Value="{StaticResource Line}"/>
+        <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+    </Style>
+    <Style Selector="DataGridColumnHeader">
+        <Setter Property="Background" Value="{StaticResource Soft}"/>
+        <Setter Property="Foreground" Value="{StaticResource Muted}"/>
+        <Setter Property="Padding" Value="10,0,4,0"/>
+        <Setter Property="FontWeight" Value="Normal"/>
+    </Style>
+    <Style Selector="DataGridColumnHeader /template/ Rectangle#VerticalSeparator">
+        <Setter Property="IsVisible" Value="False"/>
+    </Style>
+    <Style Selector="DataGridColumnHeadersPresenter">
+        <Setter Property="Background" Value="{StaticResource Soft}"/>
+    </Style>
+    <Style Selector="DataGridRow">
+        <Setter Property="Background" Value="Transparent"/>
+    </Style>
+    <Style Selector="DataGridRow:selected /template/ Rectangle#BackgroundRectangle, DataGridRow:pointerover /template/ Rectangle#BackgroundRectangle">
+        <Setter Property="Fill" Value="{StaticResource Surface}"/>
+        <Setter Property="Opacity" Value="1"/>
+    </Style>
+    <Style Selector="DataGridCell /template/ Rectangle#CurrencyVisual, DataGridCell /template/ Grid#FocusVisual">
+        <Setter Property="IsVisible" Value="False"/>
     </Style>
 
     <!-- On/off switch for optional mods. -->
     <Style Selector="CheckBox.switch">
         <Setter Property="Cursor" Value="Hand"/>
+        <!-- The Fluent CheckBox is at least 32 high; the switch is 22, as in the WPF launcher. -->
+        <Setter Property="MinHeight" Value="0"/>
+        <Setter Property="Padding" Value="0"/>
         <Setter Property="Template">
             <ControlTemplate>
                 <Panel Width="40" Height="22" Background="Transparent">
