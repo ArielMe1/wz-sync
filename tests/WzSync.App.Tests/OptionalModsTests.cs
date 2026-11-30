@@ -1,9 +1,8 @@
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
 using WzSync.Core;
 using static WzSync.App.Tests.MainWindowTests;
 
@@ -11,7 +10,6 @@ namespace WzSync.App.Tests;
 
 // Optional mods (owner, 29.11.2026). Real names and the real Create: Sky config come from the owner's LATEST Lite pack
 // when it's on this PC; everything is copied to a temp install first, so the real instance is never touched.
-[Collection("WPF windows")]
 public sealed class OptionalModsTests : IDisposable
 {
     private static readonly string Lite = Environment.GetEnvironmentVariable("WZ_LITE_INSTANCE") ??
@@ -107,7 +105,7 @@ public sealed class OptionalModsTests : IDisposable
         Assert.Equal(OptionalState.On, OptionalMods.State(Install, dh));
     }
 
-    [Fact]
+    [AvaloniaFact]
     public Task Play_step_shows_the_toggles_and_a_check_does_not_bring_a_turned_off_mod_back() => OnDispatcherAsync(async () =>
     {
         var jar = Directory.EnumerateFiles(Path.Combine(root, "mods"), "DistantHorizons-*.jar").Single();
@@ -121,20 +119,20 @@ public sealed class OptionalModsTests : IDisposable
         try
         {
             await window.CheckEverythingAsync(automatic: false);
-            Assert.Equal(Visibility.Visible, Control<Grid>(window, "PlayPane").Visibility);
-            var rows = Control<ItemsControl>(window, "OptionalList").Items.Cast<OptionalRow>().ToArray();
+            Assert.True(Control<Control>(window, "PlayPane").IsVisible);
+            var rows = (Control<ItemsControl>(window, "OptionalList").ItemsSource as IEnumerable<OptionalRow> ?? []).ToArray();
             Assert.Equal(3, rows.Length);
             Assert.All(rows, row => Assert.True(row.IsOn));
 
             var toggle = new CheckBox { Tag = rows.Single(row => row.Mod.Id == "distanthorizons"), IsChecked = false };
             toggle.Click += (sender, args) => { };
             typeof(MainWindow).GetMethod("OptionalToggle_Click", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
-                .Invoke(window, [toggle, new RoutedEventArgs(ButtonBase.ClickEvent)]);
+                .Invoke(window, [toggle, new RoutedEventArgs(Avalonia.Controls.Button.ClickEvent)]);
             Assert.False(File.Exists(jar));
 
             await window.CheckEverythingAsync(automatic: false);
             Assert.Equal("up to date", Control<TextBlock>(window, "PackState").Text);        // not re-added
-            Assert.Equal(Visibility.Visible, Control<Grid>(window, "PlayPane").Visibility);
+            Assert.True(Control<Control>(window, "PlayPane").IsVisible);
             Assert.All(others, file => Assert.True(File.Exists(file)));
         }
         finally { window.Close(); }

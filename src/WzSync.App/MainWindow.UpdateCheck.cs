@@ -1,7 +1,8 @@
 using System.IO;
-using System.Windows;
-using System.Windows.Media;
-using System.Windows.Threading;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Avalonia.Media;
+using Avalonia.Threading;
 using WzSync.Core;
 
 namespace WzSync.App;
@@ -35,7 +36,7 @@ public partial class MainWindow
 
     private void StopChecks() => recheck.Stop();
 
-    private async void CheckNow_Click(object sender, RoutedEventArgs args)
+    private async void CheckNow_Click(object? sender, RoutedEventArgs args)
     {
         if (operation != null) return;
         await CheckEverythingAsync(automatic: false);
@@ -69,7 +70,7 @@ public partial class MainWindow
             UpdateStrip();
             UpdateAvailability();
             // Refresh only an idle home screen; never pull the player out of a review, an error or a result.
-            if (operation == null && new UIElement[] { CheckPane, PlayPane, InstallPane }.Any(pane => pane.Visibility == Visibility.Visible))
+            if (operation == null && new Control[] { CheckPane, PlayPane, InstallPane }.Any(pane => pane.IsVisible))
                 ShowHome();
         }
     }
@@ -126,8 +127,8 @@ public partial class MainWindow
             : "";
     }
 
-    private Brush Brush(string key) => (Brush)FindResource(key);
-    private static string ChannelTag => Channel == LauncherChannel.Test ? " (test)" : "";
+    private IBrush? Brush(string key) => this.FindResource(key) as IBrush;
+    private static string ChannelTag => Channel.Name == LauncherChannel.Test.Name ? " (test)" : "";
 
     private void ShowCheck()
     {
@@ -141,13 +142,13 @@ public partial class MainWindow
             : "Checking the launcher and the pack.";
 
         // launcher row
-        LauncherCardButton.Visibility = launcherUpdate != null ? Visibility.Visible : Visibility.Collapsed;
+        LauncherCardButton.IsVisible = launcherUpdate != null;
         (LauncherTitle.Text, LauncherDetail.Text) = launcherState switch
         {
             LauncherCheck.UpdateReady => ($"New launcher in {launcherUpdate!.Tag}",
                 "It downloads, checks its SHA-256 against the release, swaps itself and restarts."),
             LauncherCheck.Failed => ("Couldn’t check the launcher", "GitHub didn’t answer. Use Check now to try again."),
-            LauncherCheck.Development => ("Development build", "Launcher self-update runs only in the released WzSync.App.exe."),
+            LauncherCheck.Development => ("Development build", $"Launcher self-update runs only in the released {Channel.AssetName}."),
             LauncherCheck.UpToDate => ("Launcher is up to date", "This is the launcher from the latest release."),
             _ => ("Checking…", "")
         };
@@ -177,7 +178,7 @@ public partial class MainWindow
             PackDetail.Text = lastPlan != null ? $"Release {lastPlan.Manifest.Version}" : "";
             PackCardButton.Content = "Continue to Play";
         }
-        PackCardButton.Visibility = packChanges < 0 && packError == null ? Visibility.Collapsed : Visibility.Visible;
+        PackCardButton.IsVisible = !(packChanges < 0 && packError == null);
         CheckNote.Text = launcherUpdate != null && packChanges > 0
             ? "Do them in either order. Updating the launcher restarts it, and it checks again when it opens."
             : "";

@@ -1,0 +1,73 @@
+<UserControl x:Class="WzSync.App.MemoryCard"
+             xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <UserControl.Styles>
+        <!-- The memory slider: a yellow filled track up to the thumb, the rest in steel. -->
+        <Style Selector="Slider.memory">
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Track Name="PART_Track" Height="22" Orientation="Horizontal"
+                           Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}"
+                           Value="{TemplateBinding Value, Mode=TwoWay}">
+                        <Track.DecreaseButton>
+                            <RepeatButton Name="PART_DecreaseButton" Classes="fill" Focusable="False"/>
+                        </Track.DecreaseButton>
+                        <Track.IncreaseButton>
+                            <RepeatButton Name="PART_IncreaseButton" Classes="rest" Focusable="False"/>
+                        </Track.IncreaseButton>
+                        <Thumb Name="thumb" Width="18" Height="18">
+                            <Thumb.Template>
+                                <ControlTemplate>
+                                    <Panel>
+                                        <Ellipse Fill="{DynamicResource Accent}"/>
+                                        <Ellipse Width="8" Height="8" Fill="{DynamicResource OnAccent}"/>
+                                    </Panel>
+                                </ControlTemplate>
+                            </Thumb.Template>
+                        </Thumb>
+                    </Track>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="Slider.memory RepeatButton">
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Background="Transparent">
+                        <Border Name="Bar" Height="6" CornerRadius="3" VerticalAlignment="Center"/>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="Slider.memory RepeatButton.fill /template/ Border#Bar">
+            <Setter Property="Background" Value="{DynamicResource Accent}"/>
+        </Style>
+        <Style Selector="Slider.memory RepeatButton.rest /template/ Border#Bar">
+            <Setter Property="Background" Value="{DynamicResource Line}"/>
+        </Style>
+    </UserControl.Styles>
+
+    <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1"
+            CornerRadius="7" Padding="18,12,18,12">
+        <StackPanel>
+            <DockPanel>
+                <TextBlock x:Name="ValueText" DockPanel.Dock="Right" FontSize="18" FontWeight="Bold"
+                           Foreground="{DynamicResource Ink}"/>
+                <TextBlock x:Name="TitleText" Classes="caps" VerticalAlignment="Center"/>
+            </DockPanel>
+            <Panel x:Name="SliderHost" Margin="6,8,6,0" Height="74">
+                <!-- recommended pill and marker line, placed by code at the recommended value -->
+                <Canvas x:Name="MarkerLayer" IsHitTestVisible="False">
+                    <Border x:Name="RecommendedPill" Background="{DynamicResource Deep}" CornerRadius="10" Padding="9,2">
+                        <TextBlock x:Name="RecommendedText" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource Ink}"/>
+                    </Border>
+                    <Rectangle x:Name="RecommendedLine" Width="2" Height="22" Fill="{DynamicResource Ink}"/>
+                </Canvas>
+                <Slider x:Name="MemorySliderControl" Classes="memory" VerticalAlignment="Top"
+                        Margin="0,26,0,0" IsSnapToTickEnabled="True" TickFrequency="1" SmallChange="1" LargeChange="2"
+                        AutomationProperties.Name="Memory for Minecraft in gigabytes"/>
+                <Canvas x:Name="TickLayer" IsHitTestVisible="False"/>
+            </Panel>
+            <TextBlock x:Name="NoteText" FontSize="11" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+        </StackPanel>
+    </Border>
+</UserControl>

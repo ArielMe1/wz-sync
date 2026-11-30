@@ -1,6 +1,6 @@
 using System.IO;
-using System.Windows;
-using Microsoft.Win32;
+using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
 using WzStandalone;
 using WzSync.Core;
 
@@ -10,16 +10,16 @@ namespace WzSync.App;
 // official Minecraft Launcher, which keeps the Microsoft sign-in. No CurseForge.
 public partial class MainWindow
 {
-    private void ChangeFolder_Click(object sender, RoutedEventArgs args)
+    private async void ChangeFolder_Click(object? sender, RoutedEventArgs args)
     {
         if (operation != null) return;
-        var dialog = new OpenFolderDialog
+        var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
             Title = "Choose an empty folder for Wars & Zombies, or an existing install",
-            InitialDirectory = Directory.Exists(installRoot) ? installRoot : GameInstall.LocalAppData
-        };
-        if (dialog.ShowDialog(this) != true) return;
-        var chosen = dialog.FolderName;
+            SuggestedStartLocation = await StorageProvider.TryGetFolderFromPathAsync(
+                Directory.Exists(installRoot) ? installRoot : GameInstall.LocalAppData)
+        });
+        if (folders.Count == 0 || folders[0].TryGetLocalPath() is not { } chosen) return;
         if (!GameInstall.IsInstalled(chosen) && Directory.EnumerateFileSystemEntries(chosen).Any())
         {
             Inform("Choose an empty folder, or a folder that already has a Wars & Zombies install.");
@@ -58,7 +58,7 @@ public partial class MainWindow
         if (!ready) return;
         // 2. Java 21 for the NeoForge installer, only when NeoForge is missing.
         string? java = null;
-        if (!HasLoader && (java = FindOrPickJava()) == null) return;
+        if (!HasLoader && (java = await FindOrPickJavaAsync()) == null) return;
         // 3. Folder, NeoForge, then the review of every file to download.
         await RunOperationAsync(Step.Install, "Installing Wars & Zombies", "Creating the install folder.", true, async token =>
         {
@@ -73,13 +73,18 @@ public partial class MainWindow
         });
     }
 
-    private string? FindOrPickJava()
+    private async Task<string?> FindOrPickJavaAsync()
     {
         var java = GameInstall.FindLauncherJava();
         if (java != null) return java;
-        Inform("Open the official Minecraft Launcher and start Minecraft 1.21.1 once, so it downloads Java 21. Or choose Java 21 yourself on the next screen.");
-        var dialog = new OpenFileDialog { Title = "Choose Java 21 (java.exe or javaw.exe)", Filter = "Java executable|java.exe;javaw.exe" };
-        return dialog.ShowDialog(this) == true ? dialog.FileName : null;
+        await Dialogs.InformAsync(this, "Open the official Minecraft Launcher and start Minecraft 1.21.1 once, so it downloads Java 21. Or choose Java 21 yourself on the next screen.");
+        var names = GamePlatform.JavaFileNames;
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = $"Choose Java 21 ({string.Join(" or ", names)})", AllowMultiple = false,
+            FileTypeFilter = [new FilePickerFileType("Java executable") { Patterns = names.ToArray() }]
+        });
+        return files.Count == 0 ? null : files[0].TryGetLocalPath();
     }
 
     private async Task InstallLoaderAsync(string java, CancellationToken token)
@@ -106,7 +111,7 @@ public partial class MainWindow
             return;
         }
         string? java = null;
-        if (!HasLoader && (java = FindOrPickJava()) == null) return;
+        if (!HasLoader && (java = await FindOrPickJavaAsync()) == null) return;
         await RunOperationAsync(Step.Play, "Opening the Minecraft Launcher", "Preparing the Wars & Zombies profile.", false, async token =>
         {
             if (java != null) await InstallLoaderAsync(java, token);

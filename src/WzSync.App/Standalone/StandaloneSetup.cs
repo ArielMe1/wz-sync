@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
 using WzStandalone;
@@ -8,10 +7,9 @@ namespace WzSync.App;
 
 internal static class StandaloneSetup
 {
-    internal static string AppData => Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+    internal static string AppData => GamePlatform.LocalAppData;
     internal static string Instance => LiteInstance.GetPath(AppData);
-    internal static string OfficialRoot => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), ".minecraft");
+    internal static string OfficialRoot => GamePlatform.MinecraftRoot;
     internal static bool HasLoader => File.Exists(Path.Combine(OfficialRoot, "versions", LiteInstance.LoaderVersion,
         LiteInstance.LoaderVersion + ".json"));
 
@@ -50,23 +48,9 @@ internal static class StandaloneSetup
 
     internal static void RequireLauncherClosed()
     {
-        var running = Process.GetProcessesByName("MinecraftLauncher");
-        try
-        {
-            if (running.Length != 0)
-                throw new InvalidDataException("Close the official Minecraft Launcher before setup, then try again.");
-        }
-        finally
-        {
-            foreach (var process in running) process.Dispose();
-        }
+        if (GamePlatform.LauncherRunning())
+            throw new InvalidDataException("Close the official Minecraft Launcher before setup, then try again.");
     }
 
-    internal static void OpenOfficialLauncher()
-    {
-        var explorer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
-        var start = new ProcessStartInfo(explorer) { UseShellExecute = false };
-        start.ArgumentList.Add(@"shell:AppsFolder\Microsoft.4297127D64EC6_8wekyb3d8bbwe!Minecraft");
-        using (Process.Start(start)) { }
-    }
+    internal static void OpenOfficialLauncher() => GamePlatform.OpenOfficialLauncher();
 }

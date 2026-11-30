@@ -7,6 +7,11 @@ internal sealed record ReviewRow(string Action, string Path, string CurrentSize,
 {
     public bool HasPage => PublicLinks.GetModPage(Provider, Page) != null;
 
+    /// <summary>ADD green, UPDATE blue, REMOVE red; anything else muted (the WPF triggers did this before).</summary>
+    public Avalonia.Media.IBrush? ActionBrush =>
+        Avalonia.Application.Current is { } app && app.TryGetResource(Action switch { "ADD" => "Good", "UPDATE" => "Change", "REMOVE" => "Bad", _ => "Muted" }, null, out var brush)
+            ? brush as Avalonia.Media.IBrush : null;
+
     internal static ReviewRow FromPlan(PlanEntry row)
     {
         var file = row.Desired;

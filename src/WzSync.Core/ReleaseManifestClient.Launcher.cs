@@ -10,20 +10,48 @@ namespace WzSync.Core;
 /// </summary>
 public sealed record LauncherChannel
 {
-    public static readonly LauncherChannel Official = new(UrlPolicy.OfficialReleasePath, "WzSync.App.exe", "official");
-    public static readonly LauncherChannel Test = new("/ArielMe1/wz-sync/releases/", "WzSync.App-TEST.exe", "test");
+    // Official and Test are the Windows builds; their file names never change, so launchers already installed keep
+    // finding their updates. Other platforms take the same channel For() their target.
+    public static readonly LauncherChannel Official = new(UrlPolicy.OfficialReleasePath, "WzSync.App", "official", LauncherTarget.Windows);
+    public static readonly LauncherChannel Test = new("/ArielMe1/wz-sync/releases/", "WzSync.App-TEST", "test", LauncherTarget.Windows);
 
-    private LauncherChannel(string releasePath, string assetName, string name) => (ReleasePath, AssetName, Name) = (releasePath, assetName, name);
+    private LauncherChannel(string releasePath, string stem, string name, LauncherTarget target) =>
+        (ReleasePath, Stem, Name, Target) = (releasePath, stem, name, target);
     internal string ReleasePath { get; }
-    public string AssetName { get; }
+    private string Stem { get; }
     public string Name { get; }
+    public LauncherTarget Target { get; }
+
+    /// <summary>The release asset: WzSync.App.exe on Windows, WzSync.App-linux-x64 on Linux, and a zipped app bundle on macOS.</summary>
+    public string AssetName => Stem + Target switch
+    {
+        LauncherTarget.Windows => ".exe",
+        LauncherTarget.LinuxX64 => "-linux-x64",
+        LauncherTarget.MacArm64 => "-macos-arm64.zip",
+        _ => "-macos-x64.zip"
+    };
+
+    /// <summary>macOS ships an app bundle (a folder) in a zip; the others ship the one executable file.</summary>
+    public bool IsBundle => Target is LauncherTarget.MacArm64 or LauncherTarget.MacX64;
+
+    public LauncherChannel For(LauncherTarget target) => new(ReleasePath, Stem, Name, target);
+
     public static LauncherChannel FromName(string? name) => name == Test.Name ? Test : Official;
+
+    /// <summary>Every asset one channel publishes, in release order.</summary>
+    public IEnumerable<LauncherChannel> AllTargets =>
+        Enum.GetValues<LauncherTarget>().Select(For);
 }
 
+/// <summary>The platforms a launcher is published for.</summary>
+public enum LauncherTarget { Windows, LinuxX64, MacArm64, MacX64 }
+
 /// <summary>A launcher build published in a tagged release, identified by its release checksum.</summary>
+/// <remarks>For a macOS bundle, <see cref="Sha256"/> is the zip's and <see cref="ExecutableSha256"/> the program's inside it.</remarks>
 public sealed record LauncherRelease(string Tag, string Sha256)
 {
     public LauncherChannel Channel { get; init; } = LauncherChannel.Official;
+    public string? ExecutableSha256 { get; init; }
 }
 
 public sealed partial class ReleaseManifestClient
@@ -45,8 +73,16 @@ public sealed partial class ReleaseManifestClient
         {
             var (bytes, tag) = await ReadAssetAsync(channel.AssetName + ".sha256", null, MaximumChecksumBytes, deadline.Token,
                 channel.ReleasePath).ConfigureAwait(false);
-            var release = new LauncherRelease(tag, ParseLauncherChecksum(bytes, channel.AssetName)) { Channel = channel };
-            return string.Equals(release.Sha256, currentSha256, StringComparison.OrdinalIgnoreCase) ? null : release;
+            LauncherRelease release;
+            if (channel.IsBundle)
+            {
+                var (zip, executable) = ParseBundleChecksum(bytes, channel.AssetName);
+                release = new LauncherRelease(tag, zip) { Channel = channel, ExecutableSha256 = executable };
+            }
+            else release = new LauncherRelease(tag, ParseLauncherChecksum(bytes, channel.AssetName)) { Channel = channel };
+            // A running bundle can only hash its own program, so that is what it compares.
+            var latest = release.ExecutableSha256 ?? release.Sha256;
+            return string.Equals(latest, currentSha256, StringComparison.OrdinalIgnoreCase) ? null : release;
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -56,6 +92,23 @@ public sealed partial class ReleaseManifestClient
         {
             throw new IOException("Could not reach GitHub to check for launcher updates.");
         }
+    }
+
+    /// <summary>The program inside the macOS bundle, Contents/MacOS/WzSync.App.</summary>
+    public const string BundleExecutable = "WzSync.App";
+
+    /// <summary>
+    /// A macOS checksum file has two lines: the zip (what is downloaded) and the program inside it (what is running).
+    /// </summary>
+    internal static (string Zip, string Executable) ParseBundleChecksum(ReadOnlySpan<byte> bytes, string assetName)
+    {
+        if (bytes.Length > MaximumChecksumBytes || bytes.ContainsAnyExceptInRange((byte)0x0A, (byte)0x7E))
+            throw new InvalidDataException("The launcher checksum is malformed.");
+        var match = Regex.Match(System.Text.Encoding.ASCII.GetString(bytes),
+            "^([0-9a-f]{64})  " + Regex.Escape(assetName) + @"\r?\n([0-9a-f]{64})  " + Regex.Escape(BundleExecutable) + @"(?:\r?\n)?\z",
+            RegexOptions.CultureInvariant);
+        if (!match.Success) throw new InvalidDataException("The launcher checksum is malformed.");
+        return (match.Groups[1].Value, match.Groups[2].Value);
     }
 
     internal static string ParseLauncherChecksum(ReadOnlySpan<byte> bytes, string assetName = LauncherName)

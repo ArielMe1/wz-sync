@@ -1,17 +1,23 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Media;
-using System.Windows.Shapes;
-using Microsoft.Win32;
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Media;
+using WzStandalone;
 using WzSync.Core;
+using Shapes = Avalonia.Controls.Shapes;
 
 namespace WzSync.App;
 
 /// <summary>Test seam: a temporary install folder, a fixed amount of RAM, and no settings written to this PC.</summary>
 /// Tests never touch the real Minecraft Launcher: GameOpened records what Play would have done.
+/// <summary>One line of "What Install does".</summary>
+internal sealed record InstallStep(string Number, string Text);
+
 internal sealed record WindowFixture(string InstallRoot, int TotalRamGiB = 31, bool OfficialLauncher = true,
     bool LoaderReady = true, Action<int>? GameOpened = null);
 
@@ -52,8 +58,8 @@ public partial class MainWindow : Window
 
         InstallSteps.ItemsSource = new[]
         {
-            new { Number = "1", Text = "Install NeoForge 21.1.265" }, new { Number = "2", Text = "Download the mods and settings" },
-            new { Number = "3", Text = "Check every file by SHA-256" }, new { Number = "4", Text = "Add the Minecraft Launcher profile" }
+            new InstallStep("1", "Install NeoForge 21.1.265"), new InstallStep("2", "Download the mods and settings"),
+            new InstallStep("3", "Check every file by SHA-256"), new InstallStep("4", "Add the Minecraft Launcher profile")
         };
         var memory = MemoryPlan.Clamp(settings.MemoryGiB ?? MemoryPlan.Recommended(totalRam), totalRam);
         foreach (var card in new[] { InstallMemory, PlayMemory })
@@ -113,7 +119,7 @@ public partial class MainWindow : Window
         NeedLauncher.Text = HasLauncher
             ? "✓  The official Minecraft Launcher (found)"
             : "✗  The official Minecraft Launcher: install it, open it once and sign in";
-        NeedLauncher.Foreground = (Brush)FindResource(HasLauncher ? "Good" : "Bad");
+        NeedLauncher.Foreground = Brush(HasLauncher ? "Good" : "Bad");
         SetActions("Install", InstallAsync, null, null, "");
     }
 
@@ -122,7 +128,7 @@ public partial class MainWindow : Window
         SetStep(Step.Play, PlayPane);
         PlayVersion.Text = lastPlan == null ? "Matches the latest release." : $"On {lastPlan.Manifest.Version}, the latest release.";
         PlaySummary.Text = summary ?? "";
-        PlaySummary.Visibility = string.IsNullOrEmpty(summary) ? Visibility.Collapsed : Visibility.Visible;
+        PlaySummary.IsVisible = !string.IsNullOrEmpty(summary);
         RefreshOptionalMods();
         SetActions(null, null, null, null, "");
     }
@@ -193,7 +199,7 @@ public partial class MainWindow : Window
         if (applying) SetActions(null, null, null, null, "Cancel is off while files are changing.");
     }
 
-    private async void PackCard_Click(object sender, RoutedEventArgs args)
+    private async void PackCard_Click(object? sender, RoutedEventArgs args)
     {
         if (operation != null) return;
         if (packError != null) await CheckEverythingAsync(automatic: false);
@@ -201,7 +207,7 @@ public partial class MainWindow : Window
         else ShowPlay(null);
     }
 
-    private async void Play_Click(object sender, RoutedEventArgs args)
+    private async void Play_Click(object? sender, RoutedEventArgs args)
     {
         if (operation != null || !Installed) return;
         SyncPlan? plan = null;
@@ -217,7 +223,7 @@ public partial class MainWindow : Window
     }
 
     // ---------------------------------------------------------------- restore and recovery (footer)
-    private async void PrepareRestore_Click(object sender, RoutedEventArgs args) =>
+    private async void PrepareRestore_Click(object? sender, RoutedEventArgs args) =>
         await RunOperationAsync(Step.Review, "Checking the last backup", "Preparing a list of every change the restore will make.",
             false, async _ => ShowRestoreReview(await session.PrepareRestoreAsync()));
 
@@ -245,9 +251,8 @@ public partial class MainWindow : Window
 
     private async Task RecoverAsync()
     {
-        if (MessageBox.Show(this, "Recover the previous files recorded by the interrupted update?",
-                "Recover interrupted update", MessageBoxButton.YesNo, MessageBoxImage.Warning,
-                MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        if (!await Dialogs.AskAsync(this, "Recover interrupted update",
+                "Recover the previous files recorded by the interrupted update?")) return;
         await RunOperationAsync(Step.Update, "Recovering the interrupted update", "Checking the journal and keeping local backups.",
             false, async _ =>
             {
@@ -309,7 +314,7 @@ public partial class MainWindow : Window
         {
             InvalidDataException => ex.Message,
             InvalidOperationException => ex.Message,
-            UnauthorizedAccessException => "Windows denied access to the install folder.",
+            UnauthorizedAccessException => $"{GamePlatform.SystemName} denied access to the install folder.",
             IOException when ex.Message is "Could not reach GitHub to check for updates." or "The release request timed out."
                 => ex.Message,
             _ => "A file or network request could not be completed. Close Minecraft and check the log."
@@ -324,18 +329,18 @@ public partial class MainWindow : Window
     {
         SetStep(step, StatusPane);
         StatusHeading.Text = heading;
-        StatusHeading.Foreground = (Brush)FindResource(isError ? "Bad" : "Ink");
+        StatusHeading.Foreground = Brush(isError ? "Bad" : "Ink");
         StatusSubtitle.Text = subtitle;
         StatusDetails.Text = detail ?? "";
-        StatusDetails.Visibility = detail == null ? Visibility.Collapsed : Visibility.Visible;
+        StatusDetails.IsVisible = detail != null;
         SetActions(primary, action, secondary, back, "");
     }
 
-    private void SetStep(Step current, UIElement pane)
+    private void SetStep(Step current, Control pane)
     {
         step = current;
-        foreach (var candidate in new UIElement[] { InstallPane, CheckPane, ReviewPane, ProgressPane, PlayPane, StatusPane })
-            candidate.Visibility = candidate == pane ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var candidate in new Control[] { InstallPane, CheckPane, ReviewPane, ProgressPane, PlayPane, StatusPane })
+            candidate.IsVisible = candidate == pane;
         BuildRail();
         UpdateAvailability();
     }
@@ -357,8 +362,8 @@ public partial class MainWindow : Window
         lines.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0.5, GridUnitType.Star) });
         for (var i = 0; i < names.Length - 1; i++)
         {
-            var line = new Rectangle { Height = 2, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(16, 20, 16, 0),
-                Fill = (Brush)FindResource(i < current ? "Accent" : "Line") };
+            var line = new Shapes.Rectangle { Height = 2, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(16, 20, 16, 0),
+                Fill = Brush(i < current ? "Accent" : "Line") };
             Grid.SetColumn(line, i + 1);
             lines.Children.Add(line);
         }
@@ -366,34 +371,34 @@ public partial class MainWindow : Window
         {
             var done = i < current;
             var circle = new Grid { Width = 26, Height = 26, Margin = new Thickness(0, 8, 0, 0) };
-            circle.Children.Add(new Ellipse
+            circle.Children.Add(new Shapes.Ellipse
             {
-                Fill = (Brush)FindResource(done ? "Accent" : i == current ? "Soft" : "Paper"),
-                Stroke = i == current ? (Brush)FindResource("Accent") : null, StrokeThickness = 2
+                Fill = Brush(done ? "Accent" : i == current ? "Soft" : "Paper"),
+                Stroke = i == current ? Brush("Accent") : null, StrokeThickness = 2
             });
             if (done)
-                circle.Children.Add(new System.Windows.Shapes.Path
+                circle.Children.Add(new Shapes.Path
                 {
-                    Data = Geometry.Parse("M 7,13.5 L 11,17.5 L 19,9"), Stroke = (Brush)FindResource("OnAccent"),
-                    StrokeThickness = 2.4, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round
+                    Data = Geometry.Parse("M 7,13.5 L 11,17.5 L 19,9"), Stroke = Brush("OnAccent"),
+                    StrokeThickness = 2.4, StrokeLineCap = PenLineCap.Round
                 });
             else
                 circle.Children.Add(new TextBlock
                 {
-                    Text = (i + 1).ToString(), FontSize = 12, FontWeight = FontWeights.Bold,
-                    Foreground = (Brush)FindResource(i == current ? "Ink" : "Muted"),
+                    Text = (i + 1).ToString(), FontSize = 12, FontWeight = FontWeight.Bold,
+                    Foreground = Brush(i == current ? "Ink" : "Muted"),
                     HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
                 });
             var label = new TextBlock
             {
                 Text = names[i], FontSize = 12, Margin = new Thickness(0, 5, 0, 0), HorizontalAlignment = HorizontalAlignment.Center,
-                FontWeight = i == current ? FontWeights.SemiBold : FontWeights.Normal,
-                Foreground = (Brush)FindResource(i <= current ? "Ink" : "Muted")
+                FontWeight = i == current ? FontWeight.SemiBold : FontWeight.Normal,
+                Foreground = Brush(i <= current ? "Ink" : "Muted")
             };
             var column = new StackPanel();
             column.Children.Add(circle);
             column.Children.Add(label);
-            System.Windows.Automation.AutomationProperties.SetName(column,
+            AutomationProperties.SetName(column,
                 $"Step {i + 1} of 5: {names[i]}{(i == current ? ", current" : done ? ", done" : "")}");
             Grid.SetColumn(column, i);
             dots.Children.Add(column);
@@ -407,10 +412,10 @@ public partial class MainWindow : Window
         primaryAction = action;
         secondaryAction = back;
         PrimaryButton.Content = primary;
-        PrimaryButton.Visibility = primary == null ? Visibility.Collapsed : Visibility.Visible;
+        PrimaryButton.IsVisible = primary != null;
         PrimaryButton.IsEnabled = action != null;
         SecondaryButton.Content = secondary;
-        SecondaryButton.Visibility = secondary == null ? Visibility.Collapsed : Visibility.Visible;
+        SecondaryButton.IsVisible = secondary != null;
         SecondaryButton.IsEnabled = back != null;
         FooterNote.Text = note;
     }
@@ -432,40 +437,44 @@ public partial class MainWindow : Window
     private void SetManualNotice(string? text)
     {
         ManualNotice.Text = text ?? "";
-        ManualNotice.Visibility = text == null ? Visibility.Collapsed : Visibility.Visible;
+        ManualNotice.IsVisible = text != null;
     }
 
-    private void HashVisibility_Changed(object sender, RoutedEventArgs args)
+    // The last two columns are the current and new SHA-256.
+    internal DataGridColumn OldHashColumn => ReviewGrid.Columns[^2];
+    internal DataGridColumn NewHashColumn => ReviewGrid.Columns[^1];
+
+    private void HashVisibility_Changed(object? sender, RoutedEventArgs args)
     {
-        if (OldHashColumn is null || NewHashColumn is null) return;
-        var visibility = ShowHashes.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-        OldHashColumn.Visibility = visibility;
-        NewHashColumn.Visibility = visibility;
+        if (ReviewGrid is null || ReviewGrid.Columns.Count < 2) return;
+        var visible = ShowHashes.IsChecked == true;
+        OldHashColumn.IsVisible = visible;
+        NewHashColumn.IsVisible = visible;
     }
 
-    private async void Primary_Click(object sender, RoutedEventArgs args)
+    private async void Primary_Click(object? sender, RoutedEventArgs args)
     {
         if (operation == null && primaryAction != null) await primaryAction();
     }
 
-    private void Secondary_Click(object sender, RoutedEventArgs args) => secondaryAction?.Invoke();
+    private void Secondary_Click(object? sender, RoutedEventArgs args) => secondaryAction?.Invoke();
 
-    private void OpenSource_Click(object sender, RoutedEventArgs args) =>
+    private void OpenSource_Click(object? sender, RoutedEventArgs args) =>
         OpenExternal("https://github.com/Flinterino/wz-sync");
 
-    private void OpenModPage_Click(object sender, RoutedEventArgs args)
+    private void OpenModPage_Click(object? sender, RoutedEventArgs args)
     {
         if (sender is Button { DataContext: ReviewRow row } &&
             PublicLinks.GetModPage(row.Provider, row.Page) is Uri page)
             OpenExternal(page.AbsoluteUri);
     }
 
-    private void OpenInstallFolder_Click(object sender, RoutedEventArgs args)
+    private void OpenInstallFolder_Click(object? sender, RoutedEventArgs args)
     {
         if (Directory.Exists(installRoot)) OpenExternal(installRoot);
     }
 
-    private void ViewLog_Click(object sender, RoutedEventArgs args)
+    private async void ViewLog_Click(object? sender, RoutedEventArgs args)
     {
         try
         {
@@ -488,20 +497,21 @@ public partial class MainWindow : Window
             var layout = new DockPanel();
             DockPanel.SetDock(openFolder, Dock.Bottom);
             layout.Children.Add(openFolder);
-            layout.Children.Add(new TextBox
+            var text = new TextBox
             {
                 Text = content, Margin = new Thickness(14), Padding = new Thickness(10),
-                Background = (Brush)FindResource("Surface"), Foreground = (Brush)FindResource("Ink"),
-                FontFamily = new FontFamily("Consolas"), IsReadOnly = true, TextWrapping = TextWrapping.Wrap,
-                VerticalScrollBarVisibility = ScrollBarVisibility.Auto
-            });
+                Background = Brush("Surface"), Foreground = Brush("Ink"),
+                FontFamily = this.FindResource("MonoFont") as FontFamily ?? FontFamily.Default, IsReadOnly = true,
+                TextWrapping = TextWrapping.Wrap
+            };
+            ScrollViewer.SetVerticalScrollBarVisibility(text, Avalonia.Controls.Primitives.ScrollBarVisibility.Auto);
+            layout.Children.Add(text);
             var window = new Window
             {
-                Title = "Latest update log", Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                Width = 790, Height = 500, Background = (Brush)FindResource("Paper"), Content = layout
+                Title = "Latest update log", WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                Width = 790, Height = 500, Background = Brush("Paper"), Content = layout, FontFamily = FontFamily
             };
-            window.Resources.MergedDictionaries.Add(Resources.MergedDictionaries[0]);
-            window.ShowDialog();
+            await window.ShowDialog(this);
         }
         catch (Exception ex) when (IsExpected(ex))
         {
@@ -514,12 +524,11 @@ public partial class MainWindow : Window
         try { using var process = Process.Start(new ProcessStartInfo(destination) { UseShellExecute = true }); }
         catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
         {
-            Inform("Windows could not open the requested location.");
+            Inform($"{GamePlatform.SystemName} could not open the requested location.");
         }
     }
 
-    private void Inform(string message) =>
-        MessageBox.Show(this, message, "Wars & Zombies Sync", MessageBoxButton.OK, MessageBoxImage.Information);
+    private void Inform(string message) => _ = Dialogs.InformAsync(this, message);
 
     private static string ChangeCount(int count) => $"{count} {(count == 1 ? "change" : "changes")}";
 
@@ -537,7 +546,7 @@ public partial class MainWindow : Window
     private static bool IsExpected(Exception ex) =>
         ex is InvalidDataException or InvalidOperationException or IOException or UnauthorizedAccessException or ArgumentException;
 
-    protected override void OnClosing(CancelEventArgs e)
+    protected override void OnClosing(WindowClosingEventArgs e)
     {
         if (operation != null)
         {

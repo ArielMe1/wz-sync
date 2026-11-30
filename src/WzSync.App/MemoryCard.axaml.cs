@@ -1,10 +1,12 @@
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Shapes;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Shapes;
+using Avalonia.Media;
 
 namespace WzSync.App;
 
-/// <summary>The memory slider: its range follows this PC and the recommended amount is marked on it.</summary>
+/// <summary>The memory slider: its range follows this computer and the recommended amount is marked on it.</summary>
 public partial class MemoryCard : UserControl
 {
     private const double ThumbWidth = 18;
@@ -13,11 +15,19 @@ public partial class MemoryCard : UserControl
 
     internal event Action<int>? Changed;
 
-    public MemoryCard() => InitializeComponent();
+    public MemoryCard()
+    {
+        InitializeComponent();
+        MemorySliderControl.PropertyChanged += (_, args) =>
+        {
+            if (args.Property == RangeBase.ValueProperty) MemorySlider_ValueChanged();
+        };
+        SliderHost.SizeChanged += (_, _) => Layout();
+    }
 
-    public string Title { get => TitleText.Text; set => TitleText.Text = value; }
+    public string Title { get => TitleText.Text ?? ""; set => TitleText.Text = value; }
 
-    internal int Value => (int)MemorySliderControl.Value;
+    internal int Value => (int)Math.Round(MemorySliderControl.Value);
 
     internal void Configure(int totalGiB, int value)
     {
@@ -30,11 +40,14 @@ public partial class MemoryCard : UserControl
         MemorySliderControl.IsEnabled = maximum > minimum;
         MemorySliderControl.Value = MemoryPlan.Clamp(value, totalGiB);
         RecommendedText.Text = $"Recommended  {recommended} GB";
-        NoteText.Text = $"Your PC has {totalGiB} GB. The slider stops at {maximum} GB so Windows keeps {MemoryPlan.KeepFree} GB.";
+        NoteText.Text = $"Your {MachineName} has {totalGiB} GB. The slider stops at {maximum} GB so {WzStandalone.GamePlatform.SystemName} keeps {MemoryPlan.KeepFree} GB.";
         ValueText.Text = $"{Value} GB";
         configuring = false;
         Layout();
     }
+
+    // Windows players read "PC" as before; elsewhere "computer".
+    private static string MachineName => OperatingSystem.IsWindows() ? "PC" : "computer";
 
     internal void SetValue(int value)
     {
@@ -44,29 +57,27 @@ public partial class MemoryCard : UserControl
         configuring = false;
     }
 
-    private void MemorySlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> args)
+    private void MemorySlider_ValueChanged()
     {
         if (ValueText is null) return;
         ValueText.Text = $"{Value} GB";
         if (!configuring) Changed?.Invoke(Value);
     }
 
-    private void SliderHost_SizeChanged(object sender, SizeChangedEventArgs args) => Layout();
-
     private double X(int gb)
     {
-        var track = Math.Max(0, SliderHost.ActualWidth - ThumbWidth);
+        var track = Math.Max(0, SliderHost.Bounds.Width - ThumbWidth);
         var span = Math.Max(1, maximum - minimum);
         return ThumbWidth / 2 + (gb - minimum) / (double)span * track;
     }
 
     private void Layout()
     {
-        if (SliderHost.ActualWidth <= 0) return;
+        if (SliderHost.Bounds.Width <= 0) return;
         var x = X(recommended);
-        RecommendedPill.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        RecommendedPill.Measure(Size.Infinity);
         Canvas.SetLeft(RecommendedPill, Math.Clamp(x - RecommendedPill.DesiredSize.Width / 2, 0,
-            Math.Max(0, SliderHost.ActualWidth - RecommendedPill.DesiredSize.Width)));
+            Math.Max(0, SliderHost.Bounds.Width - RecommendedPill.DesiredSize.Width)));
         Canvas.SetTop(RecommendedPill, 0);
         Canvas.SetLeft(RecommendedLine, x - 1);
         Canvas.SetTop(RecommendedLine, 26);
@@ -76,13 +87,14 @@ public partial class MemoryCard : UserControl
         for (var gb = minimum; gb < maximum; gb += 4) ticks.Add(gb);
         if (ticks.Count > 0 && maximum - ticks[^1] < 2) ticks.RemoveAt(ticks.Count - 1);
         ticks.Add(maximum);
+        var muted = this.FindResource("Muted") as IBrush;
         foreach (var gb in ticks)
         {
             var tx = X(gb);
-            var tick = new Rectangle { Width = 1, Height = 5, Fill = (System.Windows.Media.Brush)FindResource("Muted") };
+            var tick = new Rectangle { Width = 1, Height = 5, Fill = muted };
             Canvas.SetLeft(tick, tx); Canvas.SetTop(tick, 50);
-            var label = new TextBlock { Text = $"{gb} GB", FontSize = 10, Foreground = tick.Fill };
-            label.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            var label = new TextBlock { Text = $"{gb} GB", FontSize = 10, Foreground = muted };
+            label.Measure(Size.Infinity);
             Canvas.SetLeft(label, tx - label.DesiredSize.Width / 2); Canvas.SetTop(label, 57);
             TickLayer.Children.Add(tick); TickLayer.Children.Add(label);
         }

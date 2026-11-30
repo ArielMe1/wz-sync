@@ -1,11 +1,11 @@
-using System.Windows;
+using Avalonia.Interactivity;
 using WzSync.Core;
 
 namespace WzSync.App;
 
 public partial class MainWindow
 {
-    private async void PackDefaults_Click(object sender, RoutedEventArgs args)
+    private async void PackDefaults_Click(object? sender, RoutedEventArgs args)
     {
         var profile = session.Profile;
         if (profile == null || operation != null) return;
@@ -33,8 +33,7 @@ public partial class MainWindow
         RunOperationAsync(Step.Update, "Applying pack settings", "Checking the bundled files and backing up your install.",
             true, async token =>
             {
-                using var gameCheck = System.Diagnostics.Process.GetProcessesByName("javaw").FirstOrDefault();
-                if (gameCheck != null)
+                if (WzStandalone.GamePlatform.GameRunning())
                     throw new System.IO.InvalidDataException("Close Minecraft before applying pack settings.");
                 var progress = new Progress<SyncProgress>(report =>
                 {

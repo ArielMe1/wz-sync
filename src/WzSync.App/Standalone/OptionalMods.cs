@@ -93,7 +93,7 @@ internal static class OptionalMods
     /// <summary>Turns one optional mod on or off. Minecraft must be closed, because a running game locks its jars.</summary>
     internal static void SetEnabled(ProfilePaths install, OptionalMod mod, bool on, bool checkGameClosed = true)
     {
-        if (checkGameClosed && Process.GetProcessesByName("javaw").Length > 0)
+        if (checkGameClosed && WzStandalone.GamePlatform.GameRunning())
             throw new InvalidDataException("Close Minecraft first, then change optional mods.");
         install.CheckRoot();
         if (mod.Kind == "config")

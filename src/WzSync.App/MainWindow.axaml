@@ -1,0 +1,293 @@
+<Window x:Class="WzSync.App.MainWindow"
+        xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:app="clr-namespace:WzSync.App"
+        Title="Wars &amp; Zombies Sync" Width="976" Height="600" MinWidth="900" MinHeight="560"
+        WindowStartupLocation="CenterScreen" Background="{DynamicResource Paper}" Foreground="{DynamicResource Ink}"
+        FontFamily="{StaticResource BodyFont}" FontSize="13" UseLayoutRounding="True">
+
+    <!-- Layout (approved round 3, Guided steps in Steel): hazard stripe, step rail, update status strip,
+         one pane per step, footer with links on the left and the step's actions on the right. -->
+    <Grid x:Name="Root" RowDefinitions="4,66,34,*,56">
+
+        <Rectangle Grid.Row="0">
+            <Rectangle.Fill>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="9,9" SpreadMethod="Repeat">
+                    <GradientStop Color="#F2B233" Offset="0"/>
+                    <GradientStop Color="#F2B233" Offset="0.5"/>
+                    <GradientStop Color="#151A20" Offset="0.5"/>
+                    <GradientStop Color="#151A20" Offset="1"/>
+                </LinearGradientBrush>
+            </Rectangle.Fill>
+        </Rectangle>
+
+        <Grid x:Name="RailHost" Grid.Row="1" Background="{DynamicResource Surface}"/>
+
+        <Border Grid.Row="2" Background="{DynamicResource Soft}" BorderBrush="{DynamicResource Line}" BorderThickness="0,1">
+            <DockPanel Margin="28,0" LastChildFill="False">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Ellipse x:Name="LauncherDot" Width="8" Height="8" Fill="{DynamicResource Faint}" Margin="0,1,6,0"/>
+                    <TextBlock Text="Launcher" Foreground="{DynamicResource Muted}" FontWeight="SemiBold" FontSize="12" Margin="0,0,6,0"/>
+                    <TextBlock x:Name="LauncherState" Text="checking…" FontSize="12" Margin="0,0,26,0"/>
+                    <Ellipse x:Name="PackDot" Width="8" Height="8" Fill="{DynamicResource Faint}" Margin="0,1,6,0"/>
+                    <TextBlock Text="Pack" Foreground="{DynamicResource Muted}" FontWeight="SemiBold" FontSize="12" Margin="0,0,6,0"/>
+                    <TextBlock x:Name="PackState" Text="checking…" FontSize="12"/>
+                </StackPanel>
+                <Button x:Name="CheckNowButton" DockPanel.Dock="Right" Content="↻  Check now" Click="CheckNow_Click"
+                        Padding="10,2" FontSize="12" VerticalAlignment="Center"
+                        ToolTip.Tip="Check GitHub for a new launcher and a new pack release now."/>
+                <TextBlock x:Name="CheckedText" DockPanel.Dock="Right" FontSize="11" Foreground="{DynamicResource Muted}"
+                           VerticalAlignment="Center" Margin="0,0,12,0"/>
+            </DockPanel>
+        </Border>
+
+        <Grid Grid.Row="3">
+            <!-- 1. Install -->
+            <Grid x:Name="InstallPane" Margin="60,18,60,8" IsVisible="False" ColumnDefinitions="*,30,400">
+                <StackPanel>
+                    <TextBlock Text="Install Wars &amp; Zombies" Classes="heading"/>
+                    <TextBlock x:Name="InstallStack" Classes="muted" Margin="0,4,0,18"/>
+                    <TextBlock Text="INSTALL FOLDER" Classes="caps" Margin="0,0,0,6"/>
+                    <DockPanel>
+                        <Button x:Name="ChangeFolderButton" DockPanel.Dock="Right" Content="Change…" Click="ChangeFolder_Click" Margin="8,0,0,0"/>
+                        <Border Background="{DynamicResource Deep}" CornerRadius="5" Padding="10,7">
+                            <TextBlock x:Name="FolderText" TextTrimming="CharacterEllipsis"/>
+                        </Border>
+                    </DockPanel>
+                    <TextBlock Text="YOU NEED" Classes="caps" Margin="0,18,0,6"/>
+                    <TextBlock x:Name="NeedJavaEdition" Margin="0,0,0,6"/>
+                    <TextBlock x:Name="NeedLauncher"/>
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                    <app:MemoryCard x:Name="InstallMemory" Title="MEMORY FOR MINECRAFT"/>
+                    <Border Classes="card" Padding="18,12" Margin="0,10,0,0">
+                        <StackPanel>
+                            <TextBlock Text="WHAT INSTALL DOES" Classes="caps" Margin="0,0,0,8"/>
+                            <ItemsControl x:Name="InstallSteps">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Orientation="Horizontal" Margin="0,2">
+                                            <Panel Width="20" Height="20" Margin="0,0,10,0">
+                                                <Ellipse Fill="{DynamicResource Soft}"/>
+                                                <TextBlock Text="{Binding Number}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                           FontSize="11" FontWeight="Bold" Foreground="{DynamicResource Accent}"/>
+                                            </Panel>
+                                            <TextBlock Text="{Binding Text}" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Grid>
+
+            <!-- 2. Check -->
+            <StackPanel x:Name="CheckPane" Margin="60,18,60,8" IsVisible="False">
+                <TextBlock x:Name="CheckHeading" Classes="heading"/>
+                <TextBlock x:Name="CheckSubtitle" Classes="muted" Margin="0,4,0,14"/>
+                <Border x:Name="LauncherCard" Classes="card" Padding="20,14" Margin="0,0,0,10">
+                    <DockPanel>
+                        <Button x:Name="LauncherCardButton" DockPanel.Dock="Right" Content="Update launcher" MinWidth="140"
+                                VerticalAlignment="Center" Click="LauncherUpdate_Click"/>
+                        <StackPanel>
+                            <TextBlock Text="LAUNCHER" Classes="caps" Foreground="{DynamicResource Accent}"/>
+                            <TextBlock x:Name="LauncherTitle" Classes="subheading" Margin="0,2,0,4"/>
+                            <TextBlock x:Name="LauncherDetail" Classes="muted"/>
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border x:Name="PackCard" Classes="card" Padding="20,14">
+                    <DockPanel>
+                        <Button x:Name="PackCardButton" DockPanel.Dock="Right" Classes="primary" MinWidth="140"
+                                VerticalAlignment="Center" Click="PackCard_Click"/>
+                        <StackPanel>
+                            <TextBlock Text="PACK" Classes="caps" Foreground="{DynamicResource Accent}"/>
+                            <TextBlock x:Name="PackTitle" Classes="subheading" Margin="0,2,0,4"/>
+                            <TextBlock x:Name="PackDetail" Classes="muted"/>
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <TextBlock x:Name="CheckNote" Classes="muted" Margin="0,12,0,0" FontSize="12"/>
+            </StackPanel>
+
+            <!-- 3. Review (also used for restore and pack defaults) -->
+            <Grid x:Name="ReviewPane" Margin="60,14,60,8" IsVisible="False" RowDefinitions="Auto,*,Auto">
+                <StackPanel>
+                    <TextBlock x:Name="ReviewHeading" Classes="heading" FontSize="24"/>
+                    <TextBlock x:Name="ReviewSubtitle" Classes="muted" Margin="0,2,0,0"/>
+                    <TextBlock x:Name="ReviewSummary" Classes="muted" FontSize="12" Margin="0,2,0,8"/>
+                    <TextBlock x:Name="ManualNotice" Foreground="{DynamicResource Accent}" TextWrapping="Wrap"
+                               Margin="0,0,0,8" IsVisible="False"/>
+                </StackPanel>
+                <DataGrid x:Name="ReviewGrid" Grid.Row="1" AutoGenerateColumns="False" IsReadOnly="True"
+                          CanUserSortColumns="False" CanUserReorderColumns="False" HeadersVisibility="Column"
+                          SelectionMode="Single" GridLinesVisibility="Horizontal" RowHeight="32"
+                          AutomationProperties.Name="Complete file change list">
+                    <DataGrid.Columns>
+                        <DataGridTemplateColumn Header="Action" Width="86" MinWidth="86">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <Border Background="{DynamicResource Deep}" CornerRadius="3" Margin="8,0,0,0" Width="64" Height="18"
+                                            HorizontalAlignment="Left">
+                                        <TextBlock Text="{Binding Action}" FontSize="10" FontWeight="Bold"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                   Foreground="{Binding ActionBrush}"/>
+                                    </Border>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="File" Width="*" MinWidth="140">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate><TextBlock Classes="gridText" Text="{Binding Path}" ToolTip.Tip="{Binding Path}"/></DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Current size" Width="104" MinWidth="104">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate><TextBlock Classes="gridText" Text="{Binding CurrentSize}"/></DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="New size" Width="104" MinWidth="104">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate><TextBlock Classes="gridText" Text="{Binding DesiredSize}"/></DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Source" Width="150" MinWidth="150">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate><TextBlock Classes="gridText" Text="{Binding Source}" ToolTip.Tip="{Binding Source}"/></DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="" Width="86" MinWidth="86">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <Button Content="Mod page" Click="OpenModPage_Click" Classes="link accentLink"
+                                            Margin="6,0" VerticalAlignment="Center" IsEnabled="{Binding HasPage}"
+                                            ToolTip.Tip="{Binding Notes}" ToolTip.ShowOnDisabled="True"/>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Current SHA-256" IsVisible="False" Width="470" MinWidth="470">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate><TextBlock Classes="gridText hash" Text="{Binding CurrentHash}"/></DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="New SHA-256" IsVisible="False" Width="470" MinWidth="470">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate><TextBlock Classes="gridText hash" Text="{Binding DesiredHash}"/></DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+                <DockPanel Grid.Row="2" Margin="0,8,0,0">
+                    <CheckBox x:Name="ShowHashes" Content="Show SHA-256 details" IsCheckedChanged="HashVisibility_Changed"
+                              Foreground="{DynamicResource Accent}" FontWeight="SemiBold"
+                              VerticalAlignment="Center" Margin="0,0,14,0"/>
+                    <TextBlock Text="Checksums verify file integrity. Publisher trust depends on the release source."
+                               Foreground="{DynamicResource Muted}" FontSize="11" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                </DockPanel>
+            </Grid>
+
+            <!-- 4. Update (and every other operation in progress) -->
+            <StackPanel x:Name="ProgressPane" Margin="60,18,60,8" IsVisible="False">
+                <TextBlock x:Name="ProgressHeading" Classes="heading"/>
+                <TextBlock x:Name="ProgressSubtitle" Classes="muted" Margin="0,4,0,16"/>
+                <Border Classes="card" Padding="20,16">
+                    <StackPanel>
+                        <ProgressBar x:Name="ProgressMeter" Height="8" MinHeight="8" BorderThickness="0"
+                                     AutomationProperties.Name="Operation progress"/>
+                        <TextBlock x:Name="ProgressFile" Margin="0,12,0,0" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+            <!-- 5. Play -->
+            <Grid x:Name="PlayPane" Margin="60,18,60,8" IsVisible="False" ColumnDefinitions="*,30,400">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                <StackPanel VerticalAlignment="Top">
+                    <DockPanel Margin="0,0,0,14">
+                        <Panel Width="60" Height="60" Margin="40,0,20,0" DockPanel.Dock="Left">
+                            <Ellipse Fill="{DynamicResource Soft}"/>
+                            <Path Data="M 18,31 L 27,40 L 43,22" Stroke="{DynamicResource Good}" StrokeThickness="5"
+                                  StrokeLineCap="Round" StrokeJoin="Round"/>
+                        </Panel>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock x:Name="PlayHeading" Text="Ready to play" Classes="heading" FontSize="28"/>
+                            <TextBlock x:Name="PlayVersion" Classes="muted" Margin="0,2,0,0"/>
+                        </StackPanel>
+                    </DockPanel>
+                    <Button x:Name="PlayButton" Content="Play" Classes="primary" Height="48" FontSize="16"
+                            HorizontalAlignment="Stretch" Click="Play_Click"/>
+                    <TextBlock x:Name="PlayNote" Classes="muted" Margin="0,8,0,0" FontSize="12"
+                               Text="Opens the Minecraft Launcher on the Wars &amp; Zombies profile. Press Play there."/>
+                    <TextBlock x:Name="PlaySummary" Classes="muted" Margin="0,4,0,0" FontSize="12"/>
+                    <!-- Optional mods (owner, 29.11.2026): the list comes from Standalone/optional-mods.json. -->
+                    <Border x:Name="OptionalCard" Classes="card" Padding="16,10,16,8" Margin="0,10,0,0">
+                        <StackPanel>
+                            <TextBlock Text="OPTIONAL MODS  ·  TURN OFF WHAT YOU DON'T NEED" Classes="caps" Margin="0,0,0,4"/>
+                            <ItemsControl x:Name="OptionalList" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <DockPanel Margin="0,4">
+                                            <CheckBox DockPanel.Dock="Right" Classes="switch" VerticalAlignment="Center"
+                                                      Margin="12,0,0,0" IsChecked="{Binding IsOn, Mode=OneWay}" IsEnabled="{Binding CanToggle}"
+                                                      Tag="{Binding}" Click="OptionalToggle_Click"
+                                                      AutomationProperties.Name="{Binding Label}" ToolTip.Tip="{Binding Disclaimer}"/>
+                                            <StackPanel>
+                                                <TextBlock FontWeight="SemiBold">
+                                                    <Run Text="{Binding Label, Mode=OneWay}"/><Run Text="{Binding Note, Mode=OneWay}" FontWeight="Normal"
+                                                         Foreground="{DynamicResource Muted}"/>
+                                                </TextBlock>
+                                                <TextBlock Text="{Binding Disclaimer}" FontSize="11" Foreground="{DynamicResource Muted}"
+                                                           TextWrapping="Wrap"/>
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+                </ScrollViewer>
+                <StackPanel Grid.Column="2">
+                    <app:MemoryCard x:Name="PlayMemory" Title="MEMORY FOR MINECRAFT  ·  CHANGE ANY TIME"/>
+                    <Border Classes="card" Padding="18,12" Margin="0,10,0,0">
+                        <StackPanel>
+                            <TextBlock Text="YOUR INSTALL" Classes="caps" Margin="0,0,0,4"/>
+                            <TextBlock x:Name="InstallFolderText" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock x:Name="InstallProfileText" Foreground="{DynamicResource Muted}" FontSize="11" Margin="0,4,0,4"/>
+                            <Button Content="Open folder" Classes="link accentLink" HorizontalAlignment="Left"
+                                    FontSize="11" Click="OpenInstallFolder_Click"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Grid>
+
+            <!-- Errors and results -->
+            <Border x:Name="StatusPane" IsVisible="False" MaxWidth="720" Classes="card" Padding="24"
+                    VerticalAlignment="Center" Margin="60,0">
+                <StackPanel>
+                    <TextBlock x:Name="StatusHeading" Classes="heading"/>
+                    <TextBlock x:Name="StatusSubtitle" Classes="muted" Margin="0,8,0,0"/>
+                    <TextBlock x:Name="StatusDetails" TextWrapping="Wrap" Margin="0,14,0,0"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <Border Grid.Row="4" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0">
+            <DockPanel Margin="28,0">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="RestoreButton" Content="Restore backup" Classes="link" Click="PrepareRestore_Click" Margin="0,0,22,0"/>
+                    <Button x:Name="PackDefaultsButton" Content="Pack settings" Classes="link" Click="PackDefaults_Click" Margin="0,0,22,0"/>
+                    <Button x:Name="ViewLogButton" Content="Logs" Classes="link" Click="ViewLog_Click" Margin="0,0,22,0"/>
+                    <Button x:Name="SourceButton" Content="GitHub" Classes="link" Click="OpenSource_Click"/>
+                </StackPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right">
+                    <Button x:Name="SecondaryButton" Click="Secondary_Click" Margin="0,0,10,0" MinWidth="100" Padding="14,9"/>
+                    <Button x:Name="PrimaryButton" Click="Primary_Click" Classes="primary" MinWidth="180" Padding="14,9"/>
+                </StackPanel>
+                <TextBlock x:Name="FooterNote" Foreground="{DynamicResource Muted}" FontSize="12" TextWrapping="Wrap"
+                           VerticalAlignment="Center" TextAlignment="Right" Margin="16,0,16,0"/>
+            </DockPanel>
+        </Border>
+    </Grid>
+</Window>

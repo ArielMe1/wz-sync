@@ -1,6 +1,6 @@
 using System.IO;
-using System.Windows;
-using System.Windows.Controls;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
 using WzSync.Core;
 
 namespace WzSync.App;
@@ -26,8 +26,8 @@ public partial class MainWindow
 
     private void RefreshOptionalMods()
     {
-        if (session.Profile is not { } install) { OptionalCard.Visibility = Visibility.Collapsed; return; }
-        OptionalCard.Visibility = Visibility.Visible;
+        if (session.Profile is not { } install) { OptionalCard.IsVisible = false; return; }
+        OptionalCard.IsVisible = true;
         OptionalList.ItemsSource = optionalMods.Select(mod =>
         {
             try { return new OptionalRow(mod, OptionalMods.State(install, mod)); }
@@ -35,7 +35,7 @@ public partial class MainWindow
         }).ToArray();
     }
 
-    private void OptionalToggle_Click(object sender, RoutedEventArgs args)
+    private void OptionalToggle_Click(object? sender, RoutedEventArgs args)
     {
         if (sender is not CheckBox { Tag: OptionalRow row } box || session.Profile is not { } install) return;
         var on = box.IsChecked == true;

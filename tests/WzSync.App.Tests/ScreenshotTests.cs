@@ -1,24 +1,21 @@
 using System.IO;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
-using System.Windows.Threading;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
 using WzSync.Core;
 using static WzSync.App.Tests.MainWindowTests;
 
 namespace WzSync.App.Tests;
 
-// Renders the real window offscreen to PNG for the design review. It never shows a window, so it cannot take the
-// mouse, the keyboard or the focus. Runs only when WZ_SCREENSHOTS (output folder) and WZ_LIVE_MANIFEST (a real
+// Renders the real window on Avalonia's headless platform to PNG for the design review. The window exists only in
+// memory, so it cannot take the mouse, the keyboard or the focus. Runs only when WZ_SCREENSHOTS (output folder) and WZ_LIVE_MANIFEST (a real
 // release manifest) are set; otherwise it does nothing.
-[Collection("WPF windows")]
 public sealed class ScreenshotTests
 {
     private const int Width = 960, Height = 560;
 
-    [Fact]
+    [AvaloniaFact]
     public Task Render_the_built_screens() => OnDispatcherAsync(async () =>
     {
         var output = Environment.GetEnvironmentVariable("WZ_SCREENSHOTS");
@@ -40,14 +37,14 @@ public sealed class ScreenshotTests
             await Shoot(new SyncSession((_, _) => Task.FromResult(live), downloader), new WindowFixture(installed), output, "built-check",
                 async window =>
                 {
-                    Assert.Equal(Visibility.Visible, Control<StackPanel>(window, "CheckPane").Visibility);
+                    Assert.True(Control<Control>(window, "CheckPane").IsVisible);
                     await Task.CompletedTask;
                 });
             await Shoot(new SyncSession((_, _) => Task.FromResult(live), downloader), new WindowFixture(installed), output, "built-review",
                 async window =>
                 {
-                    Control<Button>(window, "PackCardButton").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-                    await WaitUntilAsync(() => Control<Grid>(window, "ReviewPane").Visibility == Visibility.Visible);
+                    Control<Button>(window, "PackCardButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    await WaitUntilAsync(() => Control<Control>(window, "ReviewPane").IsVisible);
                 });
 
             // 4. Play: the install matches its release.
@@ -80,29 +77,15 @@ public sealed class ScreenshotTests
 
     private static async Task Shoot(SyncSession session, WindowFixture fixture, string output, string name, Func<Window, Task>? act)
     {
-        var window = new MainWindow(session, fixture);
+        var window = new MainWindow(session, fixture) { Width = Width, Height = Height };
         try
         {
+            window.Show();                       // headless: shown only in memory
             await window.CheckEverythingAsync(automatic: false);
             if (act != null) await act(window);
-            var root = (FrameworkElement)window.Content;
-            for (var pass = 0; pass < 3; pass++)
-            {
-                root.Measure(new Size(Width, Height));
-                root.Arrange(new Rect(0, 0, Width, Height));
-                root.UpdateLayout();
-                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-            }
-            var bitmap = new RenderTargetBitmap(Width * 2, Height * 2, 192, 192, PixelFormats.Pbgra32);
-            var ground = new DrawingVisual();
-            using (var context = ground.RenderOpen())
-                context.DrawRectangle((Brush)window.FindResource("Paper"), null, new Rect(0, 0, Width, Height));
-            bitmap.Render(ground);
-            bitmap.Render(root);
-            var encoder = new PngBitmapEncoder();
-            encoder.Frames.Add(BitmapFrame.Create(bitmap));
-            using var file = File.Create(Path.Combine(output, name + ".png"));
-            encoder.Save(file);
+            Dispatcher.UIThread.RunJobs();
+            using var frame = window.CaptureRenderedFrame() ?? throw new InvalidOperationException("No frame was rendered.");
+            frame.Save(Path.Combine(output, name + ".png"));
         }
         finally { window.Close(); }
     }

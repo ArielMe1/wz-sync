@@ -16,7 +16,7 @@ internal static class GameInstall
     internal const PackChoice Pack = PackChoice.Lite;
     private const string MarkerName = "instance.json";
 
-    internal static string LocalAppData => Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+    internal static string LocalAppData => GamePlatform.LocalAppData;
     internal static string DefaultPath => Path.Combine(LocalAppData, "WarsAndZombies");
     // Earlier launchers created "Standalone Lite" here; an existing one is adopted instead of installing again.
     internal static string LegacyPath => LiteInstance.GetPath(LocalAppData);
@@ -78,16 +78,7 @@ internal static class GameInstall
         File.Exists(Path.Combine(OfficialRoot, "launcher_profiles_microsoft_store.json"));
 
     /// <summary>Java 21 that the official Minecraft Launcher downloads for 1.21.1 (Store and classic launcher).</summary>
-    internal static string? FindLauncherJava()
-    {
-        var tail = Path.Combine("runtime", "java-runtime-delta", "windows-x64", "java-runtime-delta", "bin", "javaw.exe");
-        string[] candidates =
-        [
-            Path.Combine(LocalAppData, "Packages", "Microsoft.4297127D64EC6_8wekyb3d8bbwe", "LocalCache", "Local", tail),
-            Path.Combine(OfficialRoot, tail)
-        ];
-        return candidates.FirstOrDefault(File.Exists);
-    }
+    internal static string? FindLauncherJava() => GamePlatform.FindLauncherJava();
 
     internal static LauncherSettings ReadSettings()
     {

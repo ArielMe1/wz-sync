@@ -1,0 +1,22 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Steel (owner's pick, round 3, 29.11.2026): blue-grey steel, warning-yellow actions, hazard stripe. -->
+    <SolidColorBrush x:Key="Bar" Color="#0F1317"/>
+    <SolidColorBrush x:Key="Paper" Color="#151A20"/>
+    <SolidColorBrush x:Key="Surface" Color="#1C232B"/>
+    <SolidColorBrush x:Key="Soft" Color="#243039"/>
+    <SolidColorBrush x:Key="Line" Color="#33404C"/>
+    <SolidColorBrush x:Key="Deep" Color="#10151A"/>
+    <SolidColorBrush x:Key="Ink" Color="#E7ECF1"/>
+    <SolidColorBrush x:Key="Muted" Color="#9DAAB8"/>
+    <SolidColorBrush x:Key="Faint" Color="#5E6A76"/>
+    <SolidColorBrush x:Key="Accent" Color="#F2B233"/>
+    <SolidColorBrush x:Key="OnAccent" Color="#16130A"/>
+    <SolidColorBrush x:Key="Good" Color="#93D19A"/>
+    <SolidColorBrush x:Key="Change" Color="#8EC1EA"/>
+    <SolidColorBrush x:Key="Bad" Color="#F2897A"/>
+    <!-- Segoe UI and Bahnschrift ship with Windows 10 and 11. macOS and Linux fall back to Inter, bundled with the app. -->
+    <FontFamily x:Key="BodyFont">Segoe UI, fonts:Inter#Inter</FontFamily>
+    <FontFamily x:Key="HeadingFont">Bahnschrift, Segoe UI, fonts:Inter#Inter</FontFamily>
+    <FontFamily x:Key="MonoFont">Consolas, Menlo, DejaVu Sans Mono, Liberation Mono</FontFamily>
+</ResourceDictionary>

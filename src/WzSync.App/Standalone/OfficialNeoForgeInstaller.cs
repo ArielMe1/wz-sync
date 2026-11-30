@@ -18,10 +18,9 @@ public static class OfficialNeoForgeInstaller
         string javaExe, string cacheRoot, CancellationToken cancellationToken = default)
     {
         if (!Path.IsPathFullyQualified(javaExe) ||
-            !(string.Equals(Path.GetFileName(javaExe), "java.exe", StringComparison.OrdinalIgnoreCase) ||
-              string.Equals(Path.GetFileName(javaExe), "javaw.exe", StringComparison.OrdinalIgnoreCase)))
+            !GamePlatform.JavaFileNames.Any(name => string.Equals(Path.GetFileName(javaExe), name, StringComparison.OrdinalIgnoreCase)))
         {
-            throw new ArgumentException("Provide the full path to Java 21's java.exe or javaw.exe.", nameof(javaExe));
+            throw new ArgumentException($"Provide the full path to Java 21's {string.Join(" or ", GamePlatform.JavaFileNames)}.", nameof(javaExe));
         }
 
         javaExe = Path.GetFullPath(javaExe);
