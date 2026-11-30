@@ -1,24 +1,52 @@
 import hashlib
+import io
 import json
 from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
+import zipfile
 
-from attach_draft import Asset, Draft, GitHub, ReleaseError, attach
+from attach_draft import LAUNCHERS, OUTPUTS, Asset, Draft, GitHub, ReleaseError, attach
 
 
 TAG = "2026.11.18-fixture"
 COMMIT = "a" * 40
 EXE = "WzSync.App.exe"
 SIDECAR = EXE + ".sha256"
+LINUX = "WzSync.App-linux-x64"
+MAC = "WzSync.App-macos-arm64.zip"
 MANIFESTS = (
     "manifest-lite.json",
     "manifest-lite.json.sha256",
 )
 EXE_BYTES = b"synthetic executable bytes for workflow tests"
 EXE_HASH = hashlib.sha256(EXE_BYTES).hexdigest()
-SIDE_BYTES = f"{EXE_HASH}  {EXE}\n".encode("ascii")
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def mac_zip(program, extra=()):
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("Wars & Zombies Sync.app/Contents/Info.plist", b"<plist/>")
+        archive.writestr("Wars & Zombies Sync.app/Contents/MacOS/WzSync.App", program)
+        for name in extra:
+            archive.writestr(name, program)
+    return buffer.getvalue()
+
+
+# Every launcher the workflow attaches: asset bytes and the exact checksum sidecar.
+PROGRAMS = {MAC: b"mac arm64 program", "WzSync.App-macos-x64.zip": b"mac x64 program"}
+FILES = {EXE: EXE_BYTES, LINUX: b"synthetic linux program"}
+FILES.update({name: mac_zip(program) for name, program in PROGRAMS.items()})
+EXPECTED = {name: sha(data) for name, data in FILES.items()}
+SIDECARS = {name + ".sha256": (f"{EXPECTED[name]}  {name}\n"
+                               + (f"{sha(PROGRAMS[name])}  WzSync.App\n" if name in PROGRAMS else "")).encode("ascii")
+            for name in FILES}
+SIDE_BYTES = SIDECARS[SIDECAR]
 
 
 class FakeGitHub:
@@ -65,8 +93,8 @@ class DraftTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory(prefix="wz-sync-launcher-fixture-")
         self.addCleanup(self.tmp.cleanup)
         self.directory = Path(self.tmp.name)
-        (self.directory / EXE).write_bytes(EXE_BYTES)
-        (self.directory / SIDECAR).write_bytes(SIDE_BYTES)
+        for name, data in {**FILES, **SIDECARS}.items():
+            (self.directory / name).write_bytes(data)
         self.github = FakeGitHub()
         self.validated = False
 
@@ -75,20 +103,60 @@ class DraftTests(unittest.TestCase):
         self.assertEqual(set(path.name for path in bundle.iterdir()), set(MANIFESTS))
         self.validated = True
 
-    def run_attach(self, declared_hash=EXE_HASH):
-        attach(self.github, self.directory, TAG, COMMIT, declared_hash, self.validate)
+    def run_attach(self, declared=None):
+        attach(self.github, self.directory, TAG, COMMIT, dict(declared or EXPECTED), self.validate)
 
-    def test_appends_both_outputs_after_validating_the_bundle(self):
+    def test_appends_every_launcher_after_validating_the_bundle(self):
         self.run_attach()
         self.assertTrue(self.validated)
-        self.assertEqual(self.github.uploaded, [EXE, SIDECAR])
+        self.assertEqual(self.github.uploaded, list(OUTPUTS))
+        self.assertEqual(len(OUTPUTS), 2 * len(LAUNCHERS))
+        self.assertEqual(self.github.payloads[MAC + ".sha256"].count(b"\n"), 2)
         self.assertGreaterEqual(self.github.initial_reads, 3)
 
-    def test_preserves_matching_output_and_appends_only_the_missing_file(self):
+    def test_preserves_matching_output_and_appends_only_the_missing_files(self):
         self.github.assets.append(Asset(50, EXE, len(EXE_BYTES)))
         self.github.payloads[EXE] = EXE_BYTES
         self.run_attach()
-        self.assertEqual(self.github.uploaded, [SIDECAR])
+        self.assertEqual(self.github.uploaded, [name for name in OUTPUTS if name != EXE])
+
+    def test_every_platform_hash_is_required_and_checked(self):
+        for name in FILES:
+            with self.subTest(missing=name):
+                declared = {key: value for key, value in EXPECTED.items() if key != name}
+                with self.assertRaises(ReleaseError):
+                    self.run_attach(declared)
+            with self.subTest(wrong=name):
+                with self.assertRaises(ReleaseError):
+                    self.run_attach({**EXPECTED, name: "b" * 64})
+        self.assertEqual(self.github.uploaded, [])
+
+    def test_a_missing_or_extra_artifact_file_is_refused(self):
+        (self.directory / (LINUX + ".sha256")).unlink()
+        with self.assertRaises(ReleaseError):
+            self.run_attach()
+        (self.directory / (LINUX + ".sha256")).write_bytes(SIDECARS[LINUX + ".sha256"])
+        (self.directory / "WzSync.App-TEST.exe").write_bytes(b"x")
+        with self.assertRaises(ReleaseError):
+            self.run_attach()
+        self.assertEqual(self.github.uploaded, [])
+
+    def test_a_mac_sidecar_must_name_the_program_inside_the_zip(self):
+        # One line only, or a second line for a program that is not the one in the zip.
+        for sidecar in (f"{EXPECTED[MAC]}  {MAC}\n", f"{EXPECTED[MAC]}  {MAC}\n{'c' * 64}  WzSync.App\n"):
+            with self.subTest(sidecar=sidecar):
+                (self.directory / (MAC + ".sha256")).write_bytes(sidecar.encode("ascii"))
+                with self.assertRaises(ReleaseError):
+                    self.run_attach()
+        self.assertEqual(self.github.uploaded, [])
+
+    def test_a_mac_zip_with_two_programs_or_none_is_refused(self):
+        for data in (mac_zip(b"p", ["Other.app/Contents/MacOS/WzSync.App"]), b"not a zip"):
+            with self.subTest(size=len(data)):
+                (self.directory / MAC).write_bytes(data)
+                with self.assertRaises(ReleaseError):
+                    self.run_attach({**EXPECTED, MAC: sha(data)})
+        self.assertEqual(self.github.uploaded, [])
 
     def test_repeat_uses_both_verified_outputs_without_upload(self):
         self.run_attach()
@@ -157,7 +225,7 @@ class DraftTests(unittest.TestCase):
                 self.github.draft = reason != "published"
                 self.github.ref = "b" * 40 if reason == "tag" else COMMIT
                 with self.assertRaises(ReleaseError):
-                    self.run_attach("b" * 64 if reason == "digest" else EXE_HASH)
+                    self.run_attach({**EXPECTED, EXE: "b" * 64} if reason == "digest" else EXPECTED)
                 self.assertEqual(self.github.downloaded, [])
                 self.assertEqual(self.github.uploaded, [])
 

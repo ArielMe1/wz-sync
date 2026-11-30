@@ -1,6 +1,6 @@
 # Prepare a launcher release
 
-The tag workflow packages the Windows x64 app and appends its executable and checksum to an existing draft in Flinterino/wz-sync. The owner or authorized release operator stages the approved inputs. Claude reviews the bundle, source and run before release publication is coordinated.
+The tag workflow packages the launcher for Windows x64, Linux x64 and macOS (Apple silicon and Intel) and appends each one with its checksum to an existing draft in Flinterino/wz-sync. The owner or authorized release operator stages the approved inputs. Claude reviews the bundle, source and run before release publication is coordinated.
 
 ## Stage the approved draft input
 
@@ -50,11 +50,11 @@ The version defaults to `<date>-lite.<n>`. The launcher commit defaults to the o
 
 ## Build verification
 
-The Windows job runs the tests, publishes twice from separate fresh snapshots of the same commit, and compares executable SHA-256 values and byte lengths. It publishes a single Windows x64 file with the .NET runtime included. The results establish reproducibility under the pinned SDK and runner environment used for the run.
+The Windows job runs the tests, publishes twice from separate fresh snapshots of the same commit, and compares executable SHA-256 values and byte lengths. It publishes a single Windows x64 file with the .NET runtime included. The Linux job (Ubuntu) does the same for `WzSync.App-linux-x64`. The macOS job builds `Wars & Zombies Sync.app` twice for each chip, signs it ad hoc with `codesign`, zips it the same way every time and compares the zips. The Mac checksum file has a second line, the SHA-256 of the program inside the app, because a running Mac app can only hash itself. The results establish reproducibility under the pinned SDK and runner environment used for the run.
 
-The read-only build job passes the launcher to a separate draft job with scoped repository content access. That job verifies both the executable and its checksum against the build output. It verifies the tagged source and both pack manifests, and rechecks every referenced owned asset without executing it.
+The read-only build jobs pass the launchers to a separate draft job with scoped repository content access. That job verifies every launcher and its checksum file against the SHA-256 its own build job reported (for a Mac zip, also the program inside), and refuses a missing or extra file. It verifies the tagged source and both pack manifests, and rechecks every referenced owned asset without executing it.
 
-To run the same packaging smoke check locally on Windows, use a new output directory. The script builds the checked-out Git commit. [Microsoft single-file deployment documentation](https://learn.microsoft.com/en-us/dotnet/core/deploying/single-file/)
+To run the same packaging smoke check locally, use a new output directory. The script builds the checked-out Git commit. Add `-Runtime linux-x64` for the Linux launcher (it builds on Windows too); `-Runtime osx-arm64` or `osx-x64` only build on a Mac. [Microsoft single-file deployment documentation](https://learn.microsoft.com/en-us/dotnet/core/deploying/single-file/)
 
 ```powershell
 ./tools/release/Build-Launcher.ps1 -OutputDirectory ./scratch/release-smoke

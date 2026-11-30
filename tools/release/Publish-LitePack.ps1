@@ -257,6 +257,11 @@ if ($Test) {
     if ($SignThumbprint) { $build += @('-SignThumbprint', $SignThumbprint) }
     if ((& git -C $root rev-parse HEAD).Trim() -ne $Commit) { throw 'Build-Launcher builds HEAD; check out the commit you want first.' }
     Invoke-Checked 'powershell' $build
+    # The Linux TEST launcher too (cross-built here). A macOS bundle needs a Mac to build (codesign), so TEST releases
+    # have no Mac launcher; official releases get theirs from the release workflow.
+    $linuxLauncher = Join-Path $work 'launcher-linux'
+    Invoke-Checked 'powershell' @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'Build-Launcher.ps1'),
+        '-OutputDirectory', $linuxLauncher, '-Channel', 'test', '-Runtime', 'linux-x64')
 
     Step 'Validating the release'
     $stage = Join-Path $work 'stage'
@@ -265,7 +270,7 @@ if ($Test) {
     Get-ChildItem -LiteralPath (Join-Path $dist "sync-assets\$Version") -File | Copy-Item -Destination $stage
     Invoke-Checked 'dotnet' @('run', '--project', (Join-Path $root 'tools\WzSync.Release'), '--configuration', 'Release', '--',
         $stage, $Version, '--repository', $Repository)
-    $files = @(Get-ChildItem -LiteralPath $stage -File) + @(Get-ChildItem -LiteralPath $launcher -File)
+    $files = @(Get-ChildItem -LiteralPath $stage -File) + @(Get-ChildItem -LiteralPath $launcher, $linuxLauncher -File)
     $size = ($files | Measure-Object Length -Sum).Sum
     Write-Host ("{0} files, {1:N0} MB to upload" -f $files.Count, ($size / 1MB))
     if ($DryRun) { Undo-DryRunApprovals; Write-Host ""; Write-Host "Dry run finished. Nothing was uploaded." -ForegroundColor Green; exit 0 }
@@ -273,7 +278,7 @@ if ($Test) {
     Step "Publishing $Version on $Repository"
     Invoke-Checked 'git' @('-C', $root, 'push', '-q', $remoteName, "$($Commit):refs/heads/$((& git -C $root rev-parse --abbrev-ref HEAD).Trim())")
     if (-not $Notes) { $Notes = "TEST release $Version." }
-    $notesText = "$Notes`n`nTEST channel: WzSync.App-TEST.exe and the whole Lite pack. Launcher commit $Commit. Built by tools/release/Publish-LitePack.ps1 -Test."
+    $notesText = "$Notes`n`nTEST channel: WzSync.App-TEST.exe (Windows), WzSync.App-TEST-linux-x64 (Linux) and the whole Lite pack. Launcher commit $Commit. Built by tools/release/Publish-LitePack.ps1 -Test."
     # Hundreds of files: start a draft with the manifests, upload the rest in batches (Windows command lines are limited),
     # then publish, so no launcher ever sees a half-uploaded release.
     $manifestFiles = @($files | Where-Object { $_.Name -like 'manifest-*' })
@@ -287,7 +292,7 @@ if ($Test) {
     Invoke-Checked 'gh' @('release', 'edit', $Version, '--repo', $Repository, '--draft=false', '--latest')
 
     Step 'Checking the latest links'
-    foreach ($asset in 'manifest-lite.json', 'WzSync.App-TEST.exe.sha256') {
+    foreach ($asset in 'manifest-lite.json', 'WzSync.App-TEST.exe.sha256', 'WzSync.App-TEST-linux-x64.sha256') {
         $request = [Net.HttpWebRequest]::Create("https://github.com/$Repository/releases/latest/download/$asset")
         $request.AllowAutoRedirect = $false; $request.Method = 'HEAD'
         $response = $request.GetResponse(); $location = $response.Headers['Location']; $response.Close()

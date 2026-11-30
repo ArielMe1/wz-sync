@@ -1,4 +1,4 @@
-"""Append a verified launcher and checksum to an already seeded GitHub draft."""
+"""Append the verified launchers (Windows, Linux, macOS) and their checksums to an already seeded GitHub draft."""
 
 from dataclasses import dataclass
 import hashlib
@@ -11,14 +11,25 @@ import stat
 import subprocess
 import sys
 import tempfile
+import zipfile
 
 REPOSITORY = "Flinterino/wz-sync"
 API_PREFIX = f"repos/{REPOSITORY}"
 # One modpack (owner, 29.11.2026): releases carry the Lite manifest only; a manifest-full asset is an unknown file here.
 MANIFESTS = frozenset(("manifest-lite.json", "manifest-lite.json.sha256"))
-EXE = "WzSync.App.exe"
+# Launchers the release workflow builds and attaches: asset name, the build job's SHA-256 variable, and whether it is a
+# macOS bundle zip (its checksum has a second line for the program inside, which a running bundle compares with itself).
+LAUNCHERS = (
+    ("WzSync.App.exe", "EXPECTED_EXE_SHA256", False),
+    ("WzSync.App-linux-x64", "EXPECTED_LINUX_SHA256", False),
+    ("WzSync.App-macos-arm64.zip", "EXPECTED_MAC_ARM64_SHA256", True),
+    ("WzSync.App-macos-x64.zip", "EXPECTED_MAC_X64_SHA256", True),
+)
+EXE = LAUNCHERS[0][0]
 CHECKSUM = EXE + ".sha256"
-OUTPUTS = (EXE, CHECKSUM)
+OUTPUTS = tuple(name for launcher, _, _ in LAUNCHERS for name in (launcher, launcher + ".sha256"))
+BUNDLE_PROGRAM = re.compile(r"[^/]+\.app/Contents/MacOS/WzSync\.App")
+MAX_PROGRAM_BYTES = 512 * 1024**2
 TAG = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}")
 COMMIT = re.compile(r"[0-9a-f]{40}")
 SHA256 = re.compile(r"[0-9a-f]{64}")
@@ -73,18 +84,36 @@ def digest_file(path):
         return hashlib.file_digest(file, "sha256").hexdigest()
 
 
+def bundle_program_digest(zip_path):
+    """SHA-256 of the one program inside a macOS bundle zip (<name>.app/Contents/MacOS/WzSync.App)."""
+    try:
+        with zipfile.ZipFile(zip_path) as archive:
+            programs = [entry for entry in archive.infolist() if BUNDLE_PROGRAM.fullmatch(entry.filename)]
+            if len(programs) != 1 or programs[0].file_size > MAX_PROGRAM_BYTES:
+                raise ReleaseError("A macOS launcher zip must hold exactly one bundle program.")
+            return hashlib.sha256(archive.read(programs[0])).hexdigest()
+    except zipfile.BadZipFile:
+        raise ReleaseError("A macOS launcher zip is not a valid zip.") from None
+
+
 def verify_launcher(launcher, expected):
-    if not SHA256.fullmatch(expected):
-        raise ReleaseError("The build did not supply a valid executable SHA-256.")
+    """expected: {launcher asset name: the SHA-256 its own build job reported}."""
+    if (set(expected) != {name for name, _, _ in LAUNCHERS}
+            or not all(isinstance(value, str) and SHA256.fullmatch(value) for value in expected.values())):
+        raise ReleaseError("The build did not supply a valid SHA-256 for every launcher.")
     if launcher.is_symlink() or {path.name for path in launcher.iterdir()} != set(OUTPUTS):
-        raise ReleaseError("The build artifact must contain just the launcher and checksum.")
-    exe, checksum = (launcher / name for name in OUTPUTS)
-    if not regular_file(exe) or not regular_file(checksum) or exe.stat().st_size == 0:
-        raise ReleaseError("The build artifact contains an invalid file.")
-    expected_sidecar = f"{expected}  {EXE}\n".encode("ascii")
-    if (checksum.stat().st_size != len(expected_sidecar) or checksum.read_bytes() != expected_sidecar
-            or digest_file(exe) != expected):
-        raise ReleaseError("The build artifact does not match its verified SHA-256.")
+        raise ReleaseError("The build artifact must contain just the launchers and their checksums.")
+    for name, _, bundle in LAUNCHERS:
+        asset, checksum = launcher / name, launcher / (name + ".sha256")
+        if not regular_file(asset) or not regular_file(checksum) or asset.stat().st_size == 0:
+            raise ReleaseError("The build artifact contains an invalid file.")
+        sidecar = f"{expected[name]}  {name}\n"
+        if bundle:
+            sidecar += f"{bundle_program_digest(asset)}  WzSync.App\n"
+        sidecar = sidecar.encode("ascii")
+        if (checksum.stat().st_size != len(sidecar) or checksum.read_bytes() != sidecar
+                or digest_file(asset) != expected[name]):
+            raise ReleaseError("The build artifact does not match its verified SHA-256.")
 
 
 def check_draft_output(api, asset, local, temporary):
@@ -236,8 +265,9 @@ def main():
         if os.environ.get("GITHUB_REPOSITORY") != REPOSITORY or os.environ.get("GITHUB_REF_TYPE") != "tag":
             raise ReleaseError("Run draft attachment only from a tag in Flinterino/wz-sync.")
         commit = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
+        expected = {name: os.environ[variable] for name, variable, _ in LAUNCHERS}
         attach(GitHub(), Path(os.environ["LAUNCHER_DIRECTORY"]), os.environ["GITHUB_REF_NAME"],
-               commit, os.environ["EXPECTED_EXE_SHA256"], validate_bundle)
+               commit, expected, validate_bundle)
         print("Verified the approved draft bundle and its launcher assets. The release remains a draft.")
         return 0
     except ReleaseError as error:

@@ -1,16 +1,16 @@
 # Wars & Zombies Sync
 
-Wars & Zombies Sync installs and updates the Wars & Zombies pack on Windows. It is standalone: the pack lives in its own folder and you play it through the official Minecraft Launcher, which keeps your Microsoft sign-in. CurseForge is not needed. The app uses the guided-steps design in the Steel theme that the owner approved in review round 3.
+Wars & Zombies Sync installs and updates the Wars & Zombies pack on Windows, macOS and Linux. It is standalone: the pack lives in its own folder and you play it through the official Minecraft Launcher, which keeps your Microsoft sign-in. CurseForge is not needed. The app uses the guided-steps design in the Steel theme that the owner approved in review round 3.
 
 The app walks through five steps: **Install**, **Check**, **Review**, **Update** and **Play**.
 
-- **Install** asks for a folder (default `%LOCALAPPDATA%\WarsAndZombies`). It installs NeoForge 21.1.265 with its official installer, using the Java 21 that the Minecraft Launcher downloads. It then lists every file in the latest release for you to review. An earlier "Standalone Lite" install is adopted instead of installing again. Install needs a full-pack release, one whose manifest manages all of `mods/`. A narrower update release can update an install but cannot create one.
+- **Install** asks for a folder (default `%LOCALAPPDATA%\WarsAndZombies` on Windows, `~/Library/Application Support/WarsAndZombies` on macOS, `~/.local/share/WarsAndZombies` on Linux). It installs NeoForge 21.1.265 with its official installer, using the Java 21 that the Minecraft Launcher downloads. It then lists every file in the latest release for you to review. An earlier "Standalone Lite" install is adopted instead of installing again. Install needs a full-pack release, one whose manifest manages all of `mods/`. A narrower update release can update an install but cannot create one.
 - **Check** runs every time the app opens. It checks both the launcher and the pack, and the status strip under the steps shows the result for each. **Check now** checks again at any time. While the app stays open it re-checks on its own every 30 minutes.
 - **Review** lists every file that would change, with its size and source. Open **Show SHA-256 details** to see both hashes. Nothing changes until you choose **Approve & update**. Required manual files block the update.
 - **Update** downloads and checks every file, backs up the old ones, then applies the change.
 - **Play** checks the files once more, writes the "Wars & Zombies (WzSync)" profile to the Minecraft Launcher and opens it. Press Play there.
 
-**Memory for Minecraft** is a slider on the Install and Play steps. It runs from 4 GB to your PC's RAM minus 8 GB, which stays free for Windows. The recommended amount is marked on it: two thirds of your RAM, at most 10 GB.
+**Memory for Minecraft** is a slider on the Install and Play steps. It runs from 4 GB to your computer's RAM minus 8 GB, which stays free for the system. The recommended amount is marked on it: two thirds of your RAM, at most 10 GB.
 
 **Optional mods** sits on the Play step. After installing, you can turn extras off: Distant Horizons, Create: Sky's 3D clouds and Rustling Leaves.
 - A turned-off mod's jar moves to `mods_disabled\`, and updates leave it out, so they don't add it back.
@@ -23,45 +23,60 @@ The app reads the manifest and its checksum from the same tagged GitHub release.
 
 ## Download and verify
 
-Get `WzSync.App.exe` and `WzSync.App.exe.sha256` from the same official GitHub release. Download the Windows x64 executable once and run it as your usual Windows user. [Wars & Zombies Sync releases](https://github.com/Flinterino/wz-sync/releases)
+Download the launcher for your system once from the latest official release, with its `.sha256` file. It keeps itself up to date after that. [Wars & Zombies Sync releases](https://github.com/Flinterino/wz-sync/releases)
 
-Before opening the executable, open PowerShell in the download folder and compare the checksum. Both lines should show the same 64 hexadecimal characters. If they differ, discard the download.
+| System | Download | First start |
+| --- | --- | --- |
+| Windows 10/11 (x64) | `WzSync.App.exe` | Open it. SmartScreen may ask: **More info**, then **Run anyway**. |
+| macOS 11 or later, Apple silicon (M1 and later) | `WzSync.App-macos-arm64.zip` | Unzip, move **Wars & Zombies Sync** to Applications, then right-click it and choose **Open** (see below). |
+| macOS 11 or later, Intel | `WzSync.App-macos-x64.zip` | The same. |
+| Linux (x64) | `WzSync.App-linux-x64` | `chmod +x WzSync.App-linux-x64`, then run it. |
+
+The official Minecraft Launcher must be installed on the same computer: the app finds the Java 21 it downloads and adds its profile there. On Linux the app finds the launcher's `~/.minecraft` folder or the Flatpak's (`com.mojang.Minecraft`).
+
+Before opening the Windows executable, open PowerShell in the download folder and compare the checksum. Both lines should show the same 64 hexadecimal characters. If they differ, discard the download.
 
 ```powershell
 (Get-FileHash -LiteralPath ./WzSync.App.exe -Algorithm SHA256).Hash.ToLowerInvariant()
 (Get-Content -LiteralPath ./WzSync.App.exe.sha256 -Raw).Trim().Split(' ')[0]
 ```
 
-The executable is unsigned. Windows SmartScreen may warn that it does not recognize the app. A matching SHA-256 confirms the bytes against the checksum from the release. It does not prove the publisher’s identity. Use the official release as your source and leave Windows security protections enabled. [Microsoft SmartScreen guidance](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation)
+On macOS or Linux, compare in a terminal: `shasum -a 256 <file>` (macOS) or `sha256sum <file>` (Linux) must print the first value in the `.sha256` file.
 
-The app includes its .NET runtime in the executable. On startup .NET may extract bundled native runtime files under `%TEMP%\.net`, or under a location configured through `DOTNET_BUNDLE_EXTRACT_BASE_DIR`. Sync data, backups and logs stay in the selected CurseForge profile. [How .NET single-file extraction works](https://learn.microsoft.com/en-us/dotnet/core/deploying/single-file/#native-libraries)
+**macOS: why right-click, then Open.** The Mac app is signed ad hoc, not with an Apple Developer ID, and isn't notarized by Apple (that needs a paid Apple Developer account). macOS then refuses a plain double-click the first time ("Apple cannot check it"). Right-click (or Control-click) the app, choose **Open**, and confirm **Open** once; after that it opens normally. On macOS 15 and later, if there's no Open button, go to **System Settings > Privacy & Security** and choose **Open Anyway** for Wars & Zombies Sync.
+
+The Windows executable is unsigned. Windows SmartScreen may warn that it does not recognize the app. A matching SHA-256 confirms the bytes against the checksum from the release. It does not prove the publisher’s identity. Use the official release as your source and leave Windows security protections enabled. [Microsoft SmartScreen guidance](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation)
+
+The app includes its .NET runtime in the executable. On startup .NET may extract bundled native runtime files under `%TEMP%\.net` (`$TMPDIR/.net` on macOS and Linux), or under a location configured through `DOTNET_BUNDLE_EXTRACT_BASE_DIR`. Sync data, backups and logs stay in the selected CurseForge profile. [How .NET single-file extraction works](https://learn.microsoft.com/en-us/dotnet/core/deploying/single-file/#native-libraries)
 
 The app needs no admin rights or installer. It runs no downloaded mods or other payloads and makes no registry or startup changes. It installs no services and has no telemetry.
 
 ## Launcher updates
 
-On startup, every 30 minutes and on **Check now**, the app reads `WzSync.App.exe.sha256` from the latest release, through the same pinned release route as the manifests. If that checksum differs from the running executable, the Check step offers **Update launcher**. Nothing is downloaded until you select it and confirm.
+On startup, every 30 minutes and on **Check now**, the app reads its own checksum file (`WzSync.App.exe.sha256`, `WzSync.App-linux-x64.sha256` or `WzSync.App-macos-<chip>.zip.sha256`) from the latest release, through the same pinned release route as the manifests. If that checksum differs from the running executable, the Check step offers **Update launcher**. Nothing is downloaded until you select it and confirm.
 
-**Test channel.** A build published with `-p:WzChannel=test` is named `WzSync.App-TEST.exe`. It reads both its own updates and the pack only from the latest release of the owner's fork, `ArielMe1/wz-sync`, and own files only from that fork's release. Official builds only ever use `Flinterino/wz-sync`. Both channels are fixed in code. Fork test releases must be published as normal "latest" releases, not pre-releases, because GitHub's latest link skips pre-releases. `tools/release/Publish-LitePack.ps1 -Test` publishes one: the TEST launcher plus the whole pack.
+**Test channel.** A build published with `-p:WzChannel=test` is named `WzSync.App-TEST.exe` (`WzSync.App-TEST-linux-x64` on Linux, `WzSync.App-TEST-macos-<chip>.zip` on macOS). It reads both its own updates and the pack only from the latest release of the owner's fork, `ArielMe1/wz-sync`, and own files only from that fork's release. Official builds only ever use `Flinterino/wz-sync`. Both channels are fixed in code. Fork test releases must be published as normal "latest" releases, not pre-releases, because GitHub's latest link skips pre-releases. `tools/release/Publish-LitePack.ps1 -Test` publishes one: the Windows and Linux TEST launchers plus the whole pack. It has no Mac TEST launcher, because the Mac app is built on a Mac.
 
 **Releasing.** `tools/release/Publish-LitePack.ps1 -Test -Notes "…"` releases to the fork for testing; `-Notes "…" -Publish` releases officially. There is one modpack: the release's mods are exactly the jars in the owner's instance, each from CurseForge or Modrinth by its exact bytes where possible. It hosts the team's own jars on the release (approved as exact path + SHA-256 pairs in `tools/WzSync.Release/approved-jars.tsv`), builds the launcher, validates and publishes. An official `-Publish` run then uploads the same pack as the /client_pack zips (`wz_zips.ps1 -Upload`) and logs the release in ProjectPrime `docs/LOG.md`. The release page tells players still on the old CurseForge-profile launcher to download `WzSync.App.exe` once. The owner just says `RELEASE <notes>` or `RELEASE TEST <notes>` to Claude (the `wz-release` skill). Set `WZ_SIGN_THUMBPRINT` to sign TEST builds with a code-signing certificate.
 
 The update downloads `WzSync.App.exe` from that exact release tag next to the running file as `WzSync.App.exe.new`, and checks its SHA-256 against the release checksum. The running file is renamed to `WzSync.App.exe.old`, the new file takes its name, and the app restarts. The next start removes `.old`. If any step fails, the current launcher stays in place. Profile files are not touched. Put the launcher in a folder your Windows user can write to, such as Downloads or Desktop.
 
+On Linux the same steps run on `WzSync.App-linux-x64` (the new file keeps the executable bit). On macOS the release has a zip of the whole app, and its checksum file has a second line with the SHA-256 of the program inside. The app checks the zip, unpacks it next to itself, checks that program, swaps the whole `.app` folder (the old one is kept until the next start) and reopens. Keep the app somewhere you can write to, such as Applications or your home folder.
+
 The same limit applies as for manifests: the checksum verifies integrity against the release, not the publisher's identity. Only development builds run through `dotnet run` skip the check.
 
 ## Build and test
 
-Install the .NET 10 SDK specified in `global.json`. On Windows, run the WPF app or the full Release test suite.
+Install the .NET 10 SDK specified in `global.json`. On Windows, macOS or Linux, run the app or the full Release test suite.
 
 ```sh
 dotnet run --project src/WzSync.App
 dotnet test --configuration Release
 ```
 
-GitHub Actions runs Core tests on Linux and Windows and the WPF tests on Windows. On Linux, run `dotnet test tests/WzSync.Core.Tests --configuration Release`. The tests use temporary profiles and simulated release responses.
+GitHub Actions runs all tests on Windows, Linux and macOS, and builds each system's launcher twice to check the builds match. The window tests draw it in memory (Avalonia headless), so nothing opens on screen. The tests use temporary profiles and simulated release responses. Each run keeps its launchers as a download for testers for a week.
 
-The release workflow builds a self-contained Windows x64 executable and verifies that two fresh builds of the tagged commit match. [Release operator guide](docs/release.md)
+The release workflow builds the self-contained launchers (Windows x64, Linux x64, macOS Apple silicon and Intel) and verifies, for each, that two fresh builds of the tagged commit match. [Release operator guide](docs/release.md)
 
 See the [Core caller contract](docs/core-api.md) for planning, explicit approval, restore and recovery. Verification evidence and platform limits are in the [L2 review report](docs/reviews/2026-11-18-core.md).
 
@@ -90,13 +105,13 @@ Keep `.wzsync` intact while an operation or recovery is pending. Backups are loc
 
 ## Verification scope
 
-WPF tests cover the setup, change review, cancel, apply, and restore paths with a temporary profile. The Play handoff uses written CurseForge instructions. Release packaging, signing, and a game join with a real profile require separate verification.
+App tests cover the setup, change review, cancel, apply, and restore paths with a temporary profile. Release packaging, signing, and a game join with a real profile require separate verification, and so does each system: CI builds and tests the macOS and Linux launchers, but opening the Minecraft Launcher and the game there needs a player on that system.
 
 ## Code signing policy
 
 The project has applied to the SignPath Foundation's free code signing program for open source. Once it's approved, Windows releases carry: Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org). Until then the launcher is unsigned; check its SHA-256 as described above.
 
-- Only `WzSync.App.exe` from the release workflow of `Flinterino/wz-sync` is signed. The workflow builds it twice from the tagged source and the two builds must be identical.
+- Only `WzSync.App.exe` from the release workflow of `Flinterino/wz-sync` is signed (the Mac app is signed ad hoc only, and Linux programs aren't signed). The workflow builds it twice from the tagged source and the two builds must be identical.
 - Committers and reviewers: [ArielMe1](https://github.com/ArielMe1) (project owner) and [Flinterino](https://github.com/Flinterino) (repository owner). Changes from anyone else are reviewed by one of them.
 - Approvers: [ArielMe1](https://github.com/ArielMe1). Every signing request is approved by hand.
 - Team members use multi-factor authentication for GitHub and SignPath.

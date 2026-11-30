@@ -34,9 +34,66 @@ jobs:
           path: ${{ runner.temp }}/wz-launcher/
           if-no-files-found: error
 
+  # Linux: one self-contained executable, built twice and compared like the Windows exe.
+  build-linux:
+    if: github.repository == 'Flinterino/wz-sync'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      sha256: ${{ steps.package.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          global-json-file: global.json
+      - id: package
+        name: Build and compare two clean publishes
+        shell: pwsh
+        run: ./tools/release/Build-Launcher.ps1 -Runtime linux-x64 -OutputDirectory (Join-Path $env:RUNNER_TEMP 'wz-launcher')
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: verified-launcher-linux
+          path: ${{ runner.temp }}/wz-launcher/
+          if-no-files-found: error
+
+  # macOS: an app bundle per chip (Apple silicon, Intel), ad-hoc signed with codesign, zipped the same way every time.
+  build-macos:
+    if: github.repository == 'Flinterino/wz-sync'
+    runs-on: macos-latest
+    timeout-minutes: 30
+    outputs:
+      arm64: ${{ steps.arm64.outputs.sha256 }}
+      x64: ${{ steps.x64.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          global-json-file: global.json
+      - id: arm64
+        name: Build and compare two clean Apple silicon bundles
+        shell: pwsh
+        run: ./tools/release/Build-Launcher.ps1 -Runtime osx-arm64 -OutputDirectory (Join-Path $env:RUNNER_TEMP 'wz-launcher-arm64')
+      - id: x64
+        name: Build and compare two clean Intel bundles
+        shell: pwsh
+        run: ./tools/release/Build-Launcher.ps1 -Runtime osx-x64 -OutputDirectory (Join-Path $env:RUNNER_TEMP 'wz-launcher-x64')
+      - name: Put both bundles in one folder
+        run: |
+          mkdir "$RUNNER_TEMP/wz-launcher"
+          mv "$RUNNER_TEMP"/wz-launcher-arm64/* "$RUNNER_TEMP"/wz-launcher-x64/* "$RUNNER_TEMP/wz-launcher/"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: verified-launcher-macos
+          path: ${{ runner.temp }}/wz-launcher/
+          if-no-files-found: error
+
   attach-draft:
     if: github.repository == 'Flinterino/wz-sync'
-    needs: build
+    needs: [build, build-linux, build-macos]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -51,11 +108,15 @@ jobs:
       - run: dotnet build tools/WzSync.Release --configuration Release
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
-          name: verified-launcher
+          pattern: verified-launcher*
+          merge-multiple: true
           path: ${{ runner.temp }}/wz-launcher
       - name: Validate the seeded draft and attach verified files
         run: python -B tools/release/attach_draft.py
         env:
           GH_TOKEN: ${{ github.token }}
           EXPECTED_EXE_SHA256: ${{ needs.build.outputs.sha256 }}
+          EXPECTED_LINUX_SHA256: ${{ needs.build-linux.outputs.sha256 }}
+          EXPECTED_MAC_ARM64_SHA256: ${{ needs.build-macos.outputs.arm64 }}
+          EXPECTED_MAC_X64_SHA256: ${{ needs.build-macos.outputs.x64 }}
           LAUNCHER_DIRECTORY: ${{ runner.temp }}/wz-launcher
