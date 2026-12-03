@@ -33,16 +33,17 @@ jobs:
       # with the real ones the app works with. Give them a temp folder with no link above it.
       - if: runner.os == 'macOS'
         run: echo "TMPDIR=$RUNNER_TEMP" >> "$GITHUB_ENV"
-      - run: dotnet test tests/WzSync.Core.Tests --configuration Release
-      # The window is drawn in memory (Avalonia headless), so the app tests run on every system.
-      - run: dotnet test tests/WzSync.App.Tests --configuration Release
-      - run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} -B -m unittest discover -s tools/release -p 'test_*.py'
+      # Built first: it caches the pinned Java 21 archives, and the app tests unpack this system's and run it.
       - name: Reproduce this system's launcher (two clean builds must match)
         shell: pwsh
         run: |
           foreach ($runtime in '${{ matrix.runtimes }}'.Split(' ')) {
             ./tools/release/Build-Launcher.ps1 -Runtime $runtime -OutputDirectory (Join-Path $env:RUNNER_TEMP "wz-launcher/$runtime")
           }
+      - run: dotnet test tests/WzSync.Core.Tests --configuration Release
+      # The window is drawn in memory (Avalonia headless), so the app tests run on every system.
+      - run: dotnet test tests/WzSync.App.Tests --configuration Release
+      - run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} -B -m unittest discover -s tools/release -p 'test_*.py'
       # Unofficial builds for testers (signed-in GitHub users can download them from the run page for a week).
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:

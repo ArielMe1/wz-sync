@@ -55,6 +55,28 @@ public sealed class BundledJavaTests : IDisposable
         Assert.Empty(Directory.GetFileSystemEntries(root));
     }
 
+    [Fact]
+    public void The_real_packed_Java_unpacks_and_runs_when_its_archive_is_at_hand()
+    {
+        // Build-Launcher keeps the pinned archives in this cache (CI builds before testing); elsewhere there's nothing to check.
+        var cache = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WzSync", "build-cache", "java");
+        var runtime = OperatingSystem.IsWindows() ? "win-x64" : !OperatingSystem.IsMacOS() ? "linux-x64"
+            : System.Runtime.InteropServices.RuntimeInformation.OSArchitecture == System.Runtime.InteropServices.Architecture.Arm64 ? "osx-arm64" : "osx-x64";
+        var pin = BundledJava.Pins.Single(pin => pin.Runtime == runtime);
+        var archive = Path.Combine(cache, pin.Sha256 + (pin.IsZip ? ".zip" : ".tar.gz"));
+        if (!File.Exists(archive)) return;
+        string java;
+        using (var stream = File.OpenRead(archive)) java = BundledJava.Unpack(stream, root, BundledJava.Pins);
+        using var run = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(java, "-version")
+        {
+            RedirectStandardError = true, RedirectStandardOutput = true, CreateNoWindow = true
+        })!;
+        var text = run.StandardError.ReadToEnd() + run.StandardOutput.ReadToEnd();
+        run.WaitForExit();
+        Assert.Equal(0, run.ExitCode);
+        Assert.Contains("21.0.13", text);
+    }
+
     private static BundledJava.Pin PinFor(byte[] archive, string name) =>
         new("test", Convert.ToHexStringLower(SHA256.HashData(archive)), archive.Length, "https://example.invalid/" + name);
 
