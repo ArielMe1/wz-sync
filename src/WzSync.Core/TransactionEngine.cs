@@ -34,7 +34,15 @@ public sealed class TransactionEngine
         CheckPlan();
         using var lease=store.Lock(true);
         var index=Idle();
-        if(entries.All(e=>e.Action==PlanAction.Keep)) { CheckPlan(); return; }
+        // What the launcher had installed in config/ before this update (players' own config changes are kept).
+        var recordsConfigs=plan.Manifest.Managed.Contains("config/");
+        var installed=recordsConfigs ? PlayerConfigs.Installed(paths) : null;
+        if(entries.All(e=>e.Action==PlanAction.Keep))
+        {
+            CheckPlan();
+            if(recordsConfigs) PlayerConfigs.RecordApply(store,plan,installed);
+            return;
+        }
         using var log=new LocalLog(paths,journal.Id);
         log.Write("apply");
         var downloadCount=entries.Count(e=>e.Action is PlanAction.Add or PlanAction.Update);
@@ -50,6 +58,7 @@ public sealed class TransactionEngine
             checkpoint?.Invoke("staged",entries[i].Path);
         }
         Commit(index,journal,log,CheckPlan,cancellationToken,progress);
+        if(recordsConfigs) PlayerConfigs.RecordApply(store,plan,installed);
     }
     public RestorePlan PrepareRestoreLast()
     {
@@ -70,6 +79,8 @@ public sealed class TransactionEngine
                 fresh.Entries.SequenceEqual(plan.Entries),"The approved restore plan changed.");
         }
         CheckPlan();
+        var recordsConfigs=plan.Scope.Contains("config/");
+        var installed=recordsConfigs ? PlayerConfigs.Installed(paths) : null;
         var journal=new OperationJournal(JournalStore.NewId(),plan.Source,[..plan.Scope],[..plan.Entries]);
         using var log=new LocalLog(paths,journal.Id);
         log.Write("restore");
@@ -83,6 +94,7 @@ public sealed class TransactionEngine
             checkpoint?.Invoke("staged",row.Path);
         }
         Commit(index,journal,log,CheckPlan,cancellationToken);
+        if(recordsConfigs) PlayerConfigs.RecordRestore(store,plan,installed);
         return Task.CompletedTask;
     }
     private FileStream? LockExistingState()

@@ -37,6 +37,8 @@ public sealed class RestorePlan
 }
 
 internal sealed record StateIndex(string? Active, string? Last);
+/// <summary>The SHA-256 of every config/ file as the launcher last installed it (PlayerConfigs).</summary>
+internal sealed record InstalledConfigs(Dictionary<string,string> Files);
 internal sealed record OperationJournal(string Id, string? Source, string[] Scope, RestoreEntry[] Entries);
 
 internal sealed class JournalStore(ProfilePaths paths)
@@ -84,6 +86,29 @@ internal sealed class JournalStore(ProfilePaths paths)
         var journal=Read<OperationJournal>($"backup/{id}/journal.json",MaximumBytes);
         Validate(journal,id);
         return journal;
+    }
+    internal Dictionary<string,string>? ReadInstalledConfigs()
+    {
+        if(!Exists(paths.ResolveState("installed-configs.json"))) return null;
+        var record=Read<InstalledConfigs>("installed-configs.json",MaximumBytes);
+        Validate(record);
+        return new(record.Files,StringComparer.Ordinal);
+    }
+    internal void WriteInstalledConfigs(Dictionary<string,string> files)
+    {
+        var record=new InstalledConfigs(files);
+        Validate(record);
+        Write("installed-configs.json",record,true);
+    }
+    private static void Validate(InstalledConfigs record)
+    {
+        Require(record.Files.Count<=10000,"Installed config record exceeds its entry limit.");
+        foreach(var (path,sha) in record.Files)
+        {
+            ManagedPolicy.ValidateFile(path);
+            Require(PlayerConfigs.Covers(path) && sha is { Length:64 } && sha.All(c=>char.IsAsciiDigit(c) || c is >= 'a' and <= 'f'),
+                "Invalid installed config record.");
+        }
     }
     internal static void Validate(OperationJournal journal,string id)
     {

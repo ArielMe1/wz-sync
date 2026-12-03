@@ -39,13 +39,19 @@ public static class SyncPlanner
     public static SyncPlan Create(ProfilePaths profile,SyncManifest manifest)
     {
         var desired=manifest.Files.ToDictionary(f=>f.Path,StringComparer.Ordinal);
+        var installed=PlayerConfigs.Installed(profile);
         var entries=new List<PlanEntry>();
         foreach(var (path,current) in Inspect(profile,manifest.Managed,desired.Keys))
         {
             desired.TryGetValue(path,out var file);
             if(current==null && file==null) continue;
-            // A player's own options.txt is never replaced or removed (releases don't ship it; earlier ones did).
-            if(current!=null && ManagedPolicy.IsSeedOnly(path)) { entries.Add(new PlanEntry(path,PlanAction.Keep,current,file)); continue; }
+            // A player's own options.txt is never replaced or removed (releases don't ship it; earlier ones did), and nor
+            // is a config file the player changed since the launcher installed it.
+            if(current!=null && (ManagedPolicy.IsSeedOnly(path) || PlayerConfigs.IsPlayers(path,current,file,installed)))
+            {
+                entries.Add(new PlanEntry(path,PlanAction.Keep,current,file));
+                continue;
+            }
             var action=file==null ? PlanAction.Remove : current==null ? PlanAction.Add : current.Matches(file) ? PlanAction.Keep : PlanAction.Update;
             entries.Add(new PlanEntry(path,action,current,file));
         }
