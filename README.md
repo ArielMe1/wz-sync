@@ -4,7 +4,7 @@ Wars & Zombies Sync installs and updates the Wars & Zombies pack on Windows, mac
 
 The app walks through five steps: **Install**, **Check**, **Review**, **Update** and **Play**.
 
-- **Install** asks for a folder (default `%LOCALAPPDATA%\WarsAndZombies` on Windows, `~/Library/Application Support/WarsAndZombies` on macOS, `~/.local/share/WarsAndZombies` on Linux). It installs NeoForge 21.1.265 with its official installer, using the Java 21 that the Minecraft Launcher downloads. It then lists every file in the latest release for you to review. An earlier "Standalone Lite" install is adopted instead of installing again. Install needs a full-pack release, one whose manifest manages all of `mods/`. A narrower update release can update an install but cannot create one.
+- **Install** asks for a folder (default `%LOCALAPPDATA%\WarsAndZombies` on Windows, `~/Library/Application Support/WarsAndZombies` on macOS, `~/.local/share/WarsAndZombies` on Linux). It installs NeoForge 21.1.265 with its official installer, in the background (no installer window), using the Java 21 packed inside the app: an exact Eclipse Temurin build pinned in `src/WzSync.App/Standalone/java-runtime.tsv`, unpacked once into the app's own folder. Play does the same if NeoForge is ever missing. It then lists every file in the latest release for you to review. An earlier "Standalone Lite" install is adopted instead of installing again. Install needs a full-pack release, one whose manifest manages all of `mods/`. A narrower update release can update an install but cannot create one.
 - **Check** runs every time the app opens. It checks both the launcher and the pack, and the status strip under the steps shows the result for each. **Check now** checks again at any time. While the app stays open it re-checks on its own every 30 minutes.
 - **Review** lists every file that would change, with its size and source. Open **Show SHA-256 details** to see both hashes. Nothing changes until you choose **Approve & update**. Required manual files block the update.
 - **Update** downloads and checks every file, backs up the old ones, then applies the change.
@@ -32,7 +32,7 @@ Download the launcher for your system once from the latest official release, wit
 | macOS 11 or later, Intel | `WzSync.App-macos-x64.zip` | The same. |
 | Linux (x64) | `WzSync.App-linux-x64` | `chmod +x WzSync.App-linux-x64`, then run it. |
 
-The official Minecraft Launcher must be installed on the same computer: the app finds the Java 21 it downloads and adds its profile there. On Linux the app finds the launcher's `~/.minecraft` folder or the Flatpak's (`com.mojang.Minecraft`).
+The official Minecraft Launcher must be installed on the same computer, and opened once: the app adds its profile there. Java isn't needed: the app carries its own Java 21. On Linux the app finds the launcher's `~/.minecraft` folder or the Flatpak's (`com.mojang.Minecraft`).
 
 Before opening the Windows executable, open PowerShell in the download folder and compare the checksum. Both lines should show the same 64 hexadecimal characters. If they differ, discard the download.
 
