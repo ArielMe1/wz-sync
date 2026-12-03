@@ -19,10 +19,16 @@
   </ItemGroup>
   <ItemGroup>
     <AvaloniaResource Include="Assets/icon.png" />
+    <EmbeddedResource Include="Standalone/java-runtime.tsv" LogicalName="WzStandalone.java-runtime.tsv" />
     <EmbeddedResource Include="Standalone/lite-import.json" LogicalName="WzStandalone.lite-import.json" />
     <EmbeddedResource Include="Standalone/optional-mods.json" LogicalName="WzStandalone.optional-mods.json" />
     <ProjectReference Include="../WzSync.Core/WzSync.Core.csproj" />
     <InternalsVisibleTo Include="WzSync.App.Tests" />
+  </ItemGroup>
+  <!-- Release builds pack Java 21 for NeoForge's installer: Build-Launcher.ps1 passes the pinned archive it checked
+       (Standalone/java-runtime.tsv). Development builds have none and find or ask for Java instead. -->
+  <ItemGroup Condition="'$(WzJavaArchive)' != ''">
+    <EmbeddedResource Include="$(WzJavaArchive)" LogicalName="WzStandalone.java-runtime" WithCulture="false" />
   </ItemGroup>
   <!-- TEST builds (dotnet publish -p:WzChannel=test) follow the owner's test channel for launcher self-update. -->
   <ItemGroup Condition="'$(WzChannel)' == 'test'">

@@ -14,9 +14,12 @@ public static class OfficialNeoForgeInstaller
     private static readonly Uri InstallerUri = new(
         "https://maven.neoforged.net/releases/net/neoforged/neoforge/21.1.265/" + InstallerName);
 
+    /// <summary>Starts NeoForge's own installer without its window (--install-client) into the official launcher's folder.
+    /// Its output is redirected for the caller to read and keep as a log.</summary>
     public static async Task<Process> StartAsync(
-        string javaExe, string cacheRoot, CancellationToken cancellationToken = default)
+        string javaExe, string cacheRoot, string minecraftRoot, CancellationToken cancellationToken = default)
     {
+        var target = new ProfilePaths(minecraftRoot).Root;
         if (!Path.IsPathFullyQualified(javaExe) ||
             !GamePlatform.JavaFileNames.Any(name => string.Equals(Path.GetFileName(javaExe), name, StringComparison.OrdinalIgnoreCase)))
         {
@@ -48,10 +51,15 @@ public static class OfficialNeoForgeInstaller
         var start = new ProcessStartInfo(javaExe)
         {
             UseShellExecute = false,
-            WorkingDirectory = cache.Root
+            WorkingDirectory = cache.Root,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
         };
         start.ArgumentList.Add("-jar");
         start.ArgumentList.Add(installer);
+        start.ArgumentList.Add("--install-client");
+        start.ArgumentList.Add(target);
         foreach (var option in new[] { "JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS", "CLASSPATH" })
             start.Environment.Remove(option);
 

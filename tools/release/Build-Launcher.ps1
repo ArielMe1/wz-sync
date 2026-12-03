@@ -47,6 +47,29 @@ $launcherId = "src.$($srcTree.Substring(0, 12)).sdk.$($sdkPin.Substring(0, 12))"
 
 function Get-Sha256([string] $path) { (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant() }
 
+# Java 21 for NeoForge's installer, packed into the launcher (owner, 03.12.2026: players never install or pick Java). The
+# exact Eclipse Temurin archive for this runtime is pinned in the commit's src/WzSync.App/Standalone/java-runtime.tsv; it
+# is downloaded once into a cache and must match its size and SHA-256 before it goes in.
+$javaPin = @((& git -C $repository show "$($commit):src/WzSync.App/Standalone/java-runtime.tsv") |
+    Where-Object { $_ -and -not $_.StartsWith('#') } | ForEach-Object { , ($_.TrimEnd("`r") -split "`t") } | Where-Object { $_[0] -ceq $Runtime })
+if ($javaPin.Count -ne 1 -or $javaPin[0].Count -ne 4 -or $javaPin[0][1] -notmatch '\A[0-9a-f]{64}\z' -or
+    $javaPin[0][3] -notlike 'https://github.com/adoptium/temurin21-binaries/releases/download/*') { throw "No Java 21 pin for $Runtime." }
+$javaSha = $javaPin[0][1]; $javaSize = [long]$javaPin[0][2]; $javaUrl = $javaPin[0][3]
+$javaCache = [IO.Directory]::CreateDirectory((Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'WzSync/build-cache/java')).FullName
+$javaArchive = Join-Path $javaCache ($javaSha + $(if ($javaUrl.EndsWith('.zip')) { '.zip' } else { '.tar.gz' }))
+if (-not (Test-Path -LiteralPath $javaArchive) -or (Get-Item -LiteralPath $javaArchive).Length -ne $javaSize -or (Get-Sha256 $javaArchive) -cne $javaSha) {
+    if ($PSVersionTable.PSEdition -ne 'Core') { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 }
+    $partial = "$javaArchive.download"
+    $ProgressPreference = 'SilentlyContinue'
+    Invoke-WebRequest -Uri $javaUrl -OutFile $partial -UseBasicParsing
+    if ((Get-Item -LiteralPath $partial).Length -ne $javaSize -or (Get-Sha256 $partial) -cne $javaSha) {
+        Remove-Item -LiteralPath $partial
+        throw "The Java 21 download for $Runtime doesn't match its pin."
+    }
+    Move-Item -LiteralPath $partial -Destination $javaArchive -Force
+}
+Write-Host "Packing Java 21 for ${Runtime}: $javaUrl ($javaSha)"
+
 # A macOS .app around the published program: Info.plist, the program, then an ad-hoc signature (an unsigned arm64 program
 # doesn't run). Zipped deterministically (sorted entries, fixed dates, fixed modes), so the same source gives the same zip.
 function New-MacBundle([string] $program, [string] $folder, [string] $zip, [string] $icon) {
@@ -118,7 +141,7 @@ try {
                 '-p:DebugType=None', '-p:DebugSymbols=false', '-p:ContinuousIntegrationBuild=true',
                 # No build servers that outlive the build: they would keep files in the work folder locked.
                 '-nodeReuse:false', '-p:UseSharedCompilation=false',
-                "-p:SourceRevisionId=$launcherId", "-p:PathMap=$source=/_/"
+                "-p:SourceRevisionId=$launcherId", "-p:PathMap=$source=/_/", "-p:WzJavaArchive=$javaArchive"
             )
             if ($Channel) { $publishArgs += "-p:WzChannel=$Channel" }
             & dotnet @publishArgs | Out-Host

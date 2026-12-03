@@ -1,0 +1,7 @@
+# Java 21 packed inside each launcher build, for NeoForge's installer: players never install or pick Java
+# (owner, 03.12.2026: "Pack it inside"). Eclipse Temurin JRE 21.0.13.1+2, exact archives from Adoptium.
+# runtime	sha256	size	url
+win-x64	e15ee1e54a5a3b38027a09cedfa87bc3348d7dd3ce50866dd3d9671d7fffc6c1	49108427	https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jre_x64_windows_hotspot_21.0.13.1_2.zip
+linux-x64	18f44fab9065217f3ba61d0eef8a7b5f3c3713aa7293001b0d4ac10ede3850f0	52190567	https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jre_x64_linux_hotspot_21.0.13.1_2.tar.gz
+osx-arm64	848feb1906c7de79de4f8391636042193fbd46eff86e26299506c4656f62c260	47946379	https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jre_aarch64_mac_hotspot_21.0.13.1_2.tar.gz
+osx-x64	10cee6ba4cd83fd4613a3f0bb3ef9dddd68c68d5f3ccfcc7e456707c9e1eafe0	41907486	https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jre_x64_mac_hotspot_21.0.13.1_2.tar.gz
